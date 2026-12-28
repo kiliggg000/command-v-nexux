@@ -1,0 +1,3 @@
+Label,ID,KnownAt,Container,Freight,Handling,Storage,Other,Holding,Shortage,Waste
+TEST ONLY,X,2024-12-01,T,100,3,4,2,1,10,5
+TEST ONLY,Y,2024-12-01,T,100,3,4,2,1,10,5
