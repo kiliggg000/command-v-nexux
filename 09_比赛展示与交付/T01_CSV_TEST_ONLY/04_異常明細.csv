@@ -1,8 +1,0 @@
-﻿Label,類別,檔案,原檔行號,ID,說明
-TEST ONLY,重複,InventoryTransactions.csv,41,openA,相同紀錄
-TEST ONLY,無法關聯,ShipmentLines.csv,26,bad,"Shipment,Line"
-TEST ONLY,無法關聯,ActualLoading.csv,18,bad,"SL,Container"
-TEST ONLY,無法關聯,InventoryTransactions.csv,43,bad1,SKU
-TEST ONLY,欄位錯誤,InventoryTransactions.csv,42,bad0,缺 SKU
-TEST ONLY,欄位錯誤,InventoryTransactions.csv,44,bad2,未知单位
-TEST ONLY,欄位錯誤,HistoricalForecasts.csv,24,D3C,缺 Forecast

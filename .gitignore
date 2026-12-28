@@ -11,8 +11,8 @@ node_modules/
 !03_*/TEST_ONLY/*.csv
 !09_*/T01_CSV_TEST_ONLY/**/*.csv
 !09_*/T01_CSV_TEST_ONLY/*.csv
-!outputs/v02/比赛第二阶段_采购与运输优化数据字段清单.xlsx
-!outputs/v03/比赛第二阶段_DemoTest数据接入模板.xlsx
+!outputs/v02/第二版採購與運輸資料欄位清單.xlsx
+!outputs/v03/第三版模擬資料接入範本.xlsx
 outputs/*
 !outputs/v02/
 !outputs/v03/
