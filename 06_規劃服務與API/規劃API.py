@@ -21,14 +21,17 @@ ERROR_STATUS = {
     "BACKUP_NOT_FOUND": 404,
     "NO_DATA": 409,
     "NO_SOURCE": 409,
+    "EVAL_DATASET_EMPTY": 422,
     "ALERT_BLOCKING": 409,
     "BACKUP_EXISTS": 409,
     "BACKUP_CORRUPT": 409,
     "SOURCE_NOT_ALLOWED": 403,
+    "SOURCE_DIR_INVALID": 400,
     "PATH_OUT_OF_BOUNDS": 403,
     "UNSUPPORTED_FILE": 400,
     "PATH_REQUIRED": 400,
     "REASON_REQUIRED": 422,
+    "CONFIRM_REQUIRED": 422,
     "SETTINGS_INVALID": 422,
     "POLICY_INVALID": 422,
     "APPROVAL_INVALID": 422,
@@ -107,6 +110,22 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
         return jsonify({"override": svc.save_override(request.get_json(silent=True) or {})})
 
     # ------------------------------------------------------------ sources
+    @app.get("/api/settings/sources")
+    def api_sources_get():
+        return jsonify({"source_dirs": svc.source_dirs})
+
+    @app.post("/api/settings/sources")
+    def api_sources_add():
+        body = request.get_json(silent=True) or {}
+        if isinstance(body.get("source_dirs"), list):
+            return jsonify({"source_dirs": svc.set_source_dirs(body["source_dirs"])})
+        return jsonify({"source_dirs": svc.add_source_dir(body.get("path", ""))})
+
+    @app.delete("/api/settings/sources")
+    def api_sources_remove():
+        body = request.get_json(silent=True) or {}
+        return jsonify({"source_dirs": svc.remove_source_dir(body.get("path", ""))})
+
     @app.post("/api/sources/preview")
     def api_preview():
         body = request.get_json(silent=True) or {}
@@ -142,9 +161,18 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
         return resp
 
     # ------------------------------------------------------------ evaluation / policy
+    @app.get("/api/evaluations/datasets")
+    def api_eval_datasets():
+        return jsonify({"datasets": svc.list_datasets()})
+
+    @app.post("/api/evaluations/dataset-preview")
+    def api_eval_dataset_preview():
+        body = request.get_json(silent=True) or {}
+        return jsonify(svc.preview_dataset(body.get("dataset", "all"), body.get("sku", "")))
+
     @app.get("/api/evaluations/forecast")
     def api_eval_forecast():
-        return jsonify(svc.evaluate_forecast())
+        return jsonify(svc.evaluate_forecast(request.args.get("dataset", "all"), request.args.get("sku", "")))
 
     @app.get("/api/evaluations/policies")
     def api_policies():

@@ -14,6 +14,27 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def clean_path_text(value) -> str:
+    """Strip whitespace and accidental pasted quotes (straight or curly) around a path."""
+    s = str(value or "").strip()
+    quote_pairs = (('"', '"'), ("'", "'"), ("\u201c", "\u201d"), ("\u2018", "\u2019"))
+    changed = True
+    while changed and s:
+        changed = False
+        s = s.strip()
+        for left, right in quote_pairs:
+            if len(s) >= 2 and s.startswith(left) and s.endswith(right):
+                s = s[1:-1].strip()
+                changed = True
+        if s[:1] in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019"):
+            s = s[1:].strip()
+            changed = True
+        if s[-1:] in ('"', "'", "\u201c", "\u201d", "\u2018", "\u2019"):
+            s = s[:-1].strip()
+            changed = True
+    return s
+
+
 def parse_number(value, allow_text_placeholders=True):
     """Parse a spreadsheet/CSV cell into float, or None when missing.
 

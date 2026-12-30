@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import csv
 import io
 import json
@@ -14,7 +15,7 @@ import MOQ規則導入服務 as ingest
 import 需求預測服務 as forecast_mod
 from SKU狀態服務 import SkuStateService
 from 本地CSV儲存庫 import CsvStore, StoreError
-from 規劃共用工具 import now_iso, read_json, to_float, write_json
+from 規劃共用工具 import clean_path_text, now_iso, read_json, to_float, write_json
 from 規劃資料契約 import (APPROVAL_STATUSES, ContractError, DEFAULT_POLICY_PARAMS, HARD_BLOCK_ALERTS,
                      ModelVersion, PolicyVersion, validate_policy_params)
 from 補貨決策服務 import RuleBook
@@ -23,10 +24,24 @@ ALLOWED_SUFFIXES = (".csv", ".xlsx", ".xlsm")
 
 
 def _parse_json(text, default):
-    try:
-        return json.loads(text) if text not in ("", None) else default
-    except (ValueError, TypeError):
+    """Parse a JSON cell; tolerate legacy Python-repr cells (single quotes) from older files."""
+    if text in ("", None):
         return default
+    if isinstance(text, (dict, list)):
+        return text
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        pass
+    try:
+        value = ast.literal_eval(str(text))
+    except (ValueError, SyntaxError, TypeError):
+        return default
+    if isinstance(default, dict):
+        return value if isinstance(value, dict) else default
+    if isinstance(default, list):
+        return value if isinstance(value, list) else default
+    return value
 
 
 class PlanningService:
@@ -50,14 +65,44 @@ class PlanningService:
             dirs = [self.data_dir, os.path.dirname(self.data_dir), os.getcwd()]
         return dirs
 
-    def set_source_dirs(self, dirs: list[str]) -> None:
-        self.source_dirs = [os.path.abspath(d) for d in dirs]
+    def set_source_dirs(self, dirs: list[str]) -> list[str]:
+        cleaned = []
+        for d in dirs or []:
+            raw = clean_path_text(d)
+            if not raw:
+                continue
+            p = os.path.abspath(raw)
+            if not os.path.isdir(p):
+                raise ContractError("SOURCE_DIR_INVALID", f"folder not found: {p}", "path")
+            cleaned.append(p)
+        self.source_dirs = cleaned
         write_json(os.path.join(self.data_dir, "sources.json"), {"source_dirs": self.source_dirs})
+        return self.source_dirs
+
+    def add_source_dir(self, path: str) -> list[str]:
+        """Allow one more folder (or the folder containing a file) as a data source."""
+        raw = clean_path_text(path)
+        if not raw:
+            raise ContractError("PATH_REQUIRED", "a folder path is required", "path")
+        p = os.path.abspath(raw)
+        if os.path.isfile(p):
+            p = os.path.dirname(p)
+        if not os.path.isdir(p):
+            raise ContractError("SOURCE_DIR_INVALID", f"folder not found: {p}", "path")
+        real = os.path.realpath(p)
+        if real not in {os.path.realpath(d) for d in self.source_dirs}:
+            self.set_source_dirs(self.source_dirs + [p])
+        return self.source_dirs
+
+    def remove_source_dir(self, path: str) -> list[str]:
+        real = os.path.realpath(os.path.abspath(clean_path_text(path)))
+        return self.set_source_dirs([d for d in self.source_dirs if os.path.realpath(d) != real])
 
     def _check_source_path(self, path: str) -> str:
-        if not path or not str(path).strip():
+        path = clean_path_text(path)
+        if not path:
             raise ContractError("PATH_REQUIRED", "a source path is required", "path")
-        path = os.path.abspath(str(path).strip().strip('"'))
+        path = os.path.abspath(path)
         if not path.lower().endswith(ALLOWED_SUFFIXES):
             raise ContractError("UNSUPPORTED_FILE", "only .csv and .xlsx sources are supported", "path")
         if not os.path.exists(path):
@@ -74,8 +119,9 @@ class PlanningService:
                 continue
         if not ok:
             raise ContractError("SOURCE_NOT_ALLOWED",
-                                "path is outside the configured source directories", "path",
-                                {"source_dirs": self.source_dirs})
+                                "path is outside the allowed source folders. Add its folder under "
+                                "Data & Settings -> Allowed source folders.", "path",
+                                {"source_dirs": self.source_dirs, "suggested_dir": os.path.dirname(path)})
         return path
 
     # ------------------------------------------------------------ defaults
@@ -631,14 +677,104 @@ class PlanningService:
         return buf.getvalue()
 
     # ------------------------------------------------------------ evaluation
-    def evaluate_forecast(self) -> dict:
+    def _sales_rows(self, dataset: str = "all", sku: str = "") -> list[dict]:
+        rows = self.store.read("sales")
+        ds = str(dataset or "all").strip()
+        if ds and ds.lower() != "all":
+            rows = [r for r in rows if r.get("batch_id") == ds]
+        name = str(sku or "").strip().lower()
+        if name:
+            rows = [r for r in rows if str(r.get("sku", "")).lower() == name]
+        return rows
+
+    @staticmethod
+    def _describe_rows(subset: list[dict], ds_id: str, label: str, batch_id: str = "") -> dict:
+        skus, weeks = set(), set()
+        for r in subset:
+            skus.add(r.get("sku", ""))
+            try:
+                w = int(float(r.get("week")))
+            except (TypeError, ValueError):
+                continue
+            if 1 <= w <= 52:
+                weeks.add(w)
+        return {"id": ds_id, "label": label, "batch_id": batch_id, "rows": len(subset), "skus": len(skus),
+                "weeks": len(weeks), "week_min": min(weeks) if weeks else None,
+                "week_max": max(weeks) if weeks else None}
+
+    def list_datasets(self) -> list[dict]:
+        """Datasets available for evaluation: all imported sales, or one imported source batch each."""
+        rows = self.store.read("sales")
+        out = []
+        if rows:
+            out.append(self._describe_rows(rows, "all", "All imported data"))
+        by_batch: dict[str, list[dict]] = {}
+        for r in rows:
+            by_batch.setdefault(r.get("batch_id", ""), []).append(r)
+        for s in self.store.read("sources"):
+            bid = s.get("batch_id", "")
+            label = f"{s.get('path') or '(unknown file)'} · {bid}"
+            out.append(self._describe_rows(by_batch.get(bid, []), bid, label, bid))
+        return out
+
+    def preview_dataset(self, dataset: str = "all", sku: str = "") -> dict:
+        """Summary, sample rows and a weekly totals series for the chosen evaluation dataset."""
+        ds = str(dataset or "all").strip() or "all"
+        sku_name = str(sku or "").strip()
+        rows = self._sales_rows(ds, sku_name)
+        if not rows:
+            raise ContractError("EVAL_DATASET_EMPTY", "no sales rows match this dataset / SKU", "dataset",
+                                {"dataset": ds, "sku": sku_name})
+        skus, weeks, kinds = set(), set(), {}
+        weekly: dict[int, dict] = {}
+        parsed = []
+        for r in rows:
+            try:
+                w = int(float(r.get("week")))
+            except (TypeError, ValueError):
+                continue
+            if not 1 <= w <= 52:
+                continue
+            name = str(r.get("sku", "")).strip()
+            skus.add(name)
+            weeks.add(w)
+            kind = (r.get("kind") or "Normal").strip() or "Normal"
+            kinds[kind] = kinds.get(kind, 0) + 1
+            wk = weekly.setdefault(w, {"week": w, "sales": 0.0, "forecast": 0.0, "rows": 0})
+            wk["rows"] += 1
+            sales_v = to_float(r.get("sales_qty"), 0.0)
+            forecast_v = to_float(r.get("forecast_qty"), 0.0)
+            if sales_v > 0:
+                wk["sales"] += sales_v
+            if forecast_v > 0:
+                wk["forecast"] += forecast_v
+            parsed.append((name, w, kind, r))
+        parsed.sort(key=lambda x: (x[0], x[1]))
+        sample = [{"sku": s, "week": w, "kind": k, "forecast_qty": to_float(r.get("forecast_qty"), None),
+                   "sales_qty": to_float(r.get("sales_qty"), None), "asp": to_float(r.get("asp"), None),
+                   "pog": to_float(r.get("pog"), None)} for s, w, k, r in parsed[:12]]
+        return {"dataset": ds, "sku": sku_name, "rows": len(rows), "skus": len(skus), "weeks": len(weeks),
+                "week_min": min(weeks) if weeks else None, "week_max": max(weeks) if weeks else None,
+                "kinds": kinds, "sample": sample, "weekly": [weekly[w] for w in sorted(weekly)],
+                "sku_list": sorted(skus)[:30], "sku_count": len(skus)}
+
+    def evaluate_forecast(self, dataset: str = "all", sku: str = "") -> dict:
         self._require_data()
+        ds = str(dataset or "all").strip() or "all"
+        sku_name = str(sku or "").strip()
+        if ds.lower() == "all" and not sku_name:
+            panel = self._panel()
+        else:
+            rows = self._sales_rows(ds, sku_name)
+            if not rows:
+                raise ContractError("EVAL_DATASET_EMPTY", "no sales rows match this dataset / SKU", "dataset",
+                                    {"dataset": ds, "sku": sku_name})
+            panel = forecast_mod.build_panel(rows)
         wm = self.store.watermark()
         pol = self.active_policy()
         band = float(pol["params"].get("band", 0.2))
-        cache_key = ("wf", wm, band)
+        cache_key = ("wf", wm, band, ds, sku_name.lower())
         if cache_key not in self._eval_cache:
-            panel = self._panel()
             wf = forecast_mod.walk_forward(panel, band=band)
             cal = forecast_mod.calibrate_band(panel, band=band,
                                               target=float(pol["params"].get("service_target", 0.95)),
@@ -648,10 +784,24 @@ class PlanningService:
         result["models"] = self.list_models()
         result["policy"] = pol
         result["watermark"] = wm
+        weeks = sorted({w for series in panel.values() for w in series})
+        label = "All imported data" if ds.lower() == "all" else ds
+        for d in self.list_datasets():
+            if d["id"] == ds:
+                label = d["label"]
+                break
+        result["dataset"] = {"id": ds, "label": label, "sku": sku_name, "skus": len(panel),
+                             "weeks": len(weeks), "week_min": weeks[0] if weeks else None,
+                             "week_max": weeks[-1] if weeks else None,
+                             "rows": sum(len(series) for series in panel.values())}
         return result
 
     def create_policy(self, params: dict, actor: str = "", note: str = "") -> dict:
-        merged = {**self.active_policy()["params"], **(params or {})}
+        base = self.active_policy()["params"]
+        merged = {**base, **(params or {})}
+        for group in ("weights", "rates"):
+            if isinstance((params or {}).get(group), dict):
+                merged[group] = {**base.get(group, {}), **params[group]}
         validate_policy_params(merged)
         rows = self.store.read("policy_versions")
         existing_ids = {r["version"] for r in rows}

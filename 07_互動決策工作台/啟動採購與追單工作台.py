@@ -89,4 +89,18 @@ def check():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.environ.get("NEXUX_PORT", "8535")))
+    import socket
+    import sys
+
+    port = int(os.environ.get("NEXUX_PORT", "8535"))
+    # Windows lets a second process bind the same port with SO_REUSEADDR; refuse instead of
+    # silently running a second (possibly stale) copy next to an existing one.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.6)
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            print(f"Port {port} is already in use: another workbench server is running.")
+            print("Stop that process first (Ctrl+C in its terminal), or start this one on another port:")
+            print(f"  NEXUX_PORT={port + 1} python 07_互動決策工作台/啟動採購與追單工作台.py")
+            sys.exit(1)
+    print(f"Command+V planning workbench: http://127.0.0.1:{port}  (data: {DATA_DIR})")
+    app.run(host="127.0.0.1", port=port, use_reloader=False)

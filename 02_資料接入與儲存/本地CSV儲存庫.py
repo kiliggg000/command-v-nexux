@@ -58,12 +58,23 @@ class StoreError(RuntimeError):
         self.message = message
 
 
+def _cell(value):
+    """CSV cell text. Nested values are stored as JSON so they round-trip exactly."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, (dict, list, tuple)):
+        return json.dumps(value, ensure_ascii=False)
+    return value
+
+
 def _encode_rows(columns, rows) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     writer.writerow(columns)
     for row in rows:
-        writer.writerow(["" if row.get(c) is None else row.get(c) for c in columns])
+        writer.writerow([_cell(row.get(c)) for c in columns])
     return buf.getvalue().encode("utf-8")
 
 

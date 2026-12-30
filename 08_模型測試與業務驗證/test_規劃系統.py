@@ -559,7 +559,7 @@ def test_api_validation_errors_are_explicit(tmp_path):
     r = c.post("/api/plans/nope/skus/A1/approval", json={"status": "Approved", "reason": "x", "actor": "p"})
     assert r.status_code == 404
     r = c.post("/api/backups/nope/restore", json={"confirm": False})
-    assert r.status_code in (400, 404)
+    assert r.status_code in (400, 422) and r.get_json()["error"]["code"] == "CONFIRM_REQUIRED"
 
 
 # ---------------------------------------------------------------- reuse & extra flows
@@ -629,3 +629,116 @@ def test_inventory_events_dedupe_and_approval_has_no_erp_side_effect(tmp_path):
     before = len(svc.store.read("inventory_events"))
     svc.approve(run_id, "A2", {"status": "Approved", "reason": "ok", "actor": "p"})
     assert len(svc.store.read("inventory_events")) == before
+
+
+def test_policy_params_roundtrip_and_legacy_repr(tmp_path):
+    from 規劃應用服務 import PlanningService
+    data_dir = str(tmp_path / "data")
+    svc = PlanningService(data_dir)
+    created = svc.create_policy({"band": 0.3, "weights": {"demand": 0.5, "minimum": 0.25, "fill": 0.25},
+                                 "rates": {"holding_per_unit_week": 1.5}}, actor="tester", note="rt")
+    # nested values are stored as JSON in the CSV cell, not as a Python repr
+    raw = open(svc.store.path("policy_versions"), encoding="utf-8").read()
+    assert '"weights"' in raw and "'weights'" not in raw
+    row = next(p for p in svc.list_policies() if p["version"] == created["version"])
+    assert row["params"]["weights"]["demand"] == 0.5
+    assert row["params"]["rates"]["holding_per_unit_week"] == 1.5
+    assert row["params"]["rates"]["purchase"] is True  # other active rates were kept
+    # a legacy single-quoted cell (older files) is still parsed
+    rows = svc.store.read("policy_versions")
+    for r in rows:
+        if r["version"] == "P1":
+            r["params"] = ("{'band': 0.25, 'weights': {'demand': 0.5, 'minimum': 0.25, 'fill': 0.25}, "
+                           "'rates': {}, 'scenario_count': 50, 'scenario_seed': 7}")
+    svc.store.write("policy_versions", rows)
+    svc2 = PlanningService(data_dir)
+    active = svc2.active_policy()["params"]
+    assert active["band"] == 0.25 and active["weights"]["demand"] == 0.5
+    assert active["weights"]["fill"] == 0.25 and active["rates"]["purchase"] is True
+    # partial nested params merge with defaults instead of crashing the reader
+    merged = contracts.validate_policy_params({"weights": {"demand": 0.4, "fill": 0.3}})
+    assert merged["weights"] == {"demand": 0.4, "minimum": 0.3, "fill": 0.3}
+
+
+def test_source_folder_whitelist_is_configurable(tmp_path):
+    from 規劃API import create_app
+    from 規劃應用服務 import PlanningService
+    data_dir = str(tmp_path / "data")
+    src_dir = tmp_path / "external" / "round2"
+    src_dir.mkdir(parents=True)
+    wb = make_workbook(str(src_dir / "wb.xlsx"))
+    svc = PlanningService(data_dir, source_dirs=[data_dir])
+    with pytest.raises(ContractError) as exc:
+        svc.preview_source(wb)
+    assert exc.value.code == "SOURCE_NOT_ALLOWED"
+    assert exc.value.details["suggested_dir"] == str(src_dir)
+    svc.add_source_dir(str(src_dir / "wb.xlsx"))  # passing a file allows its folder
+    assert str(src_dir) in svc.source_dirs
+    assert svc.preview_source(wb)["sales"]["items"] == 3
+    assert str(src_dir) in PlanningService(data_dir).source_dirs  # persisted in sources.json
+    svc.remove_source_dir(str(src_dir))
+    with pytest.raises(ContractError):
+        svc.preview_source(wb)
+    # API round trip: add -> preview -> remove -> blocked again
+    app = create_app(str(tmp_path / "data2"), source_dirs=[str(tmp_path / "data2")])
+    c = app.test_client()
+    r = c.post("/api/settings/sources", json={"path": str(src_dir)})
+    assert r.status_code == 200 and str(src_dir) in r.get_json()["source_dirs"]
+    r = c.get("/api/settings/sources")
+    assert str(src_dir) in r.get_json()["source_dirs"]
+    r = c.post("/api/sources/preview", json={"path": wb})
+    assert r.status_code == 200 and r.get_json()["sales"]["items"] == 3
+    r = c.delete("/api/settings/sources", json={"path": str(src_dir)})
+    assert r.status_code == 200 and str(src_dir) not in r.get_json()["source_dirs"]
+    r = c.post("/api/sources/preview", json={"path": wb})
+    assert r.status_code == 403 and r.get_json()["error"]["code"] == "SOURCE_NOT_ALLOWED"
+    r = c.post("/api/settings/sources", json={"path": str(tmp_path / "nope")})
+    assert r.status_code == 400 and r.get_json()["error"]["code"] == "SOURCE_DIR_INVALID"
+
+
+def test_path_cleaning_and_evaluation_datasets(tmp_path):
+    from 規劃API import create_app
+    from 規劃應用服務 import PlanningService
+    from 規劃共用工具 import clean_path_text
+    p = "C:" + chr(92) + "data" + chr(92) + "wb.xlsx"
+    assert clean_path_text('  "' + p + '"  ') == p
+    assert clean_path_text("'" + p + "'") == p
+    assert clean_path_text(chr(0x201c) + p + chr(0x201d)) == p
+    assert clean_path_text("  " + p + "  ") == p
+    data_dir = str(tmp_path / "data")
+    svc = PlanningService(data_dir, source_dirs=[str(tmp_path)])
+    wb = make_workbook(str(tmp_path / "wb.xlsx"))
+    pv = svc.preview_source('  "' + wb + '"  ')  # pasted with spaces and quotes
+    assert pv["sales"]["items"] == 3 and pv["path"] == wb
+    assignments = {b["block_id"]: {"kind": b["suggested_kind"], "scope_type": b["scope_type"]}
+                   for b in pv["moq"]["blocks"]}
+    svc.commit_source("  " + wb + "  ", assignments)
+    datasets = svc.list_datasets()
+    assert [d["id"] for d in datasets][0] == "all" and len(datasets) == 2
+    batch_id = datasets[1]["id"]
+    assert datasets[1]["rows"] == 117 and datasets[1]["skus"] == 3 and datasets[1]["week_max"] == 52
+    prev = svc.preview_dataset(batch_id)
+    assert prev["rows"] == 117 and prev["weeks"] == 52 and len(prev["weekly"]) == 52
+    assert len(prev["sample"]) == 12 and prev["kinds"].get("Normal", 0) > 0
+    one = svc.preview_dataset("all", "a1")  # SKU filter is case-insensitive
+    assert one["skus"] == 1 and one["rows"] == 52
+    with pytest.raises(ContractError) as exc:
+        svc.preview_dataset("all", "NOPE")
+    assert exc.value.code == "EVAL_DATASET_EMPTY"
+    with pytest.raises(ContractError):
+        svc.evaluate_forecast("B-doesnotexist")
+    all_eval = svc.evaluate_forecast()
+    sku_eval = svc.evaluate_forecast("all", "A1")
+    assert sku_eval["dataset"]["skus"] == 1 and sku_eval["dataset"]["sku"] == "A1"
+    assert sku_eval["walk_forward"]["models"]["ma4"]["pooled"]["n"] <= all_eval["walk_forward"]["models"]["ma4"]["pooled"]["n"]
+    assert all_eval["dataset"]["skus"] == 3 and all_eval["dataset"]["weeks"] == 52
+    app = create_app(data_dir, source_dirs=[str(tmp_path)])
+    c = app.test_client()
+    r = c.get("/api/evaluations/datasets")
+    assert r.status_code == 200 and len(r.get_json()["datasets"]) == 2
+    r = c.post("/api/evaluations/dataset-preview", json={"dataset": batch_id, "sku": "A1"})
+    assert r.status_code == 200 and r.get_json()["skus"] == 1
+    r = c.post("/api/evaluations/dataset-preview", json={"dataset": batch_id, "sku": "NOPE"})
+    assert r.status_code == 422 and r.get_json()["error"]["code"] == "EVAL_DATASET_EMPTY"
+    r = c.get(f"/api/evaluations/forecast?dataset={batch_id}&sku=A2")
+    assert r.status_code == 200 and r.get_json()["dataset"]["skus"] == 1

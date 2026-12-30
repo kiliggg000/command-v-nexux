@@ -19,12 +19,15 @@ python 07_互動決策工作台/啟動採購與追單工作台.py
 
 ## 規劃工作台（v0.4）
 
-`/` 是新的規劃工作台：**計劃**（SKU 搜尋、逐 SKU 詳情、what-if、逐 SKU 審批）、**評估**（walk-forward 指標、band 校準、政策版本發布）與**數據與設置**（本機路徑預覽 → MOQ 子表分類 → 確認匯入、備份與恢復）。
+`/` 是新的規劃工作台（介面文字為英文）：**Plan**（SKU 搜尋、逐 SKU 詳情、what-if、逐 SKU 審批）、**Evaluation**（選擇評估資料集或單一 SKU、預覽資料與每週銷量圖、walk-forward 指標與每折 WAPE 圖、band 校準、政策版本發布）與 **Data & Settings**（本機路徑預覽 → MOQ 子表分類 → 確認匯入、允許的來源資料夾、備份與恢復）。技術欄位旁的 `?` 可懸停查看定義及改動參數的後果；匯入路徑會自動去除前後空白與引號。
 
-1. 到「數據與設置」輸入本機 CSV / XLSX 路徑並預覽；為每個 MOQ 子表確認規則類型（未確認的區塊不會套用），再按「確認分類並匯入」。
-2. 回到「計劃」按「重算計劃」。計劃只使用一個活動預測模型（預設 MA4）與一個活動政策；PnS 預測與 LightGBM 只在評估模式作比較對象。
+1. 到「Data & Settings」輸入本機 CSV / XLSX 路徑並預覽；為每個 MOQ 子表確認規則類型（未確認的區塊不會套用），再按「Import with these classifications」。
+2. 回到「Plan」按「Recalculate plan」。計劃只使用一個活動預測模型（預設 MA4）與一個活動政策；PnS 預測與 LightGBM 只在評估模式作比較對象。
 3. 點任一 SKU 查看逐週預測、台帳、規則軌跡、警報與貨櫃方案；可改每 SKU 設定、輸入 what-if 或覆蓋值，然後批准／拒絕／標為需覆核（偏離 AI 箱數或拒絕須填理由）。
-4. 「下載 AI 預設預測 CSV」與「下載最終決策 CSV」分開輸出；審批不會建立 ERP 訂單或庫存事件。
+4. 「Download AI default forecast CSV」與「Download final decision CSV」分開輸出；審批不會建立 ERP 訂單或庫存事件。
+
+> 介面必須用啟動器提供的網址 `http://127.0.0.1:8535` 開啟；直接開 HTML 檔或使用預覽面板會令所有按鈕回報 `Failed to fetch`（頁面頂部會顯示黃色提示）。
+> 伺服器只讀取「Allowed source folders」內的檔案（錯誤碼 `SOURCE_NOT_ALLOWED`）；到 Data & Settings 加入工作簿所在資料夾，或在錯誤訊息按「Allow folder」一鍵加入（設定存於 `data/sources.json`，亦可用 `NEXUX_SOURCE_DIRS` 覆寫）。
 
 資料保存在 `data/`（可用 `NEXUX_DATA_DIR` 覆寫）；`/demo`、`/plan`、`/check` 保留為舊版 TEST ONLY 演練相容路由。
 

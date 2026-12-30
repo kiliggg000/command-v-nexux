@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Command+V · 採購規劃工作台</title>
+<title>Command+V · Indent Planning Workbench</title>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--ink:#1c2330;--muted:#5c6675;--line:#dde2ea;--accent:#0b5fff;--accent-soft:#e8f0ff;
 --ok:#0f7b45;--ok-bg:#e6f5ec;--warn:#9a5b00;--warn-bg:#fff4e0;--bad:#b42318;--bad-bg:#fdecea;--info:#0b5fff;}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.45 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 header{background:#101828;color:#fff;padding:10px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.2px}
 header .badges{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
@@ -28,6 +28,7 @@ main{padding:18px 20px;max-width:1500px;margin:0 auto}
 .card h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
 label.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label.field .lbl{display:flex;align-items:center;gap:3px}
 input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);min-width:110px}
 input[type=number]{width:120px}
 button.btn{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
@@ -53,68 +54,109 @@ tr.clickable{cursor:pointer}tr.clickable:hover{background:var(--accent-soft)}
 @media(max-width:1050px){.grid2{grid-template-columns:1fr}}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .kv div{background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-.kv .k{font-size:11px;color:var(--muted)}.kv .v{font-weight:600;font-size:14px}
+.kv .k{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:2px;flex-wrap:wrap}.kv .v{font-weight:600;font-size:14px}
 .err{background:var(--bad-bg);color:var(--bad);border:1px solid #f3b7b1;border-radius:6px;padding:8px 10px;margin:8px 0;display:none;white-space:pre-wrap}
 .okmsg{background:var(--ok-bg);color:var(--ok);border:1px solid #b7e0c8;border-radius:6px;padding:8px 10px;margin:8px 0;display:none}
 pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:auto;font-size:12px;max-height:300px}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 8px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 8px;align-items:center}
 .legend span i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:900px){.split{grid-template-columns:1fr}}
 .small{font-size:12px}
-.bar{height:6px;background:#e7ecf3;border-radius:3px;overflow:hidden;margin-top:3px}
-.bar i{display:block;height:100%;background:var(--accent)}
 .tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#eef1f6;color:var(--muted);margin-right:4px}
+.steps{margin:6px 0 12px;padding-left:20px}
+.steps li{margin-bottom:6px}
+.help{background:#f7f9fc;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;margin:0 0 10px;color:var(--muted);font-size:13px}
+.help b{color:var(--ink)}
+.banner{display:none;background:#fff4e0;border:1px solid #f0c27a;color:#7a4a00;border-radius:6px;padding:10px 12px;margin-bottom:12px}
+.banner code,.err code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:4px}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12px}
+/* hover help */
+.q{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;
+  background:#dfe6f0;color:#42506a;font-size:10px;font-weight:700;cursor:help;flex:none;user-select:none;line-height:1}
+.q:hover{background:var(--accent);color:#fff}
+#tip{position:fixed;z-index:999;max-width:360px;background:#101828;color:#eef2f8;padding:8px 10px;border-radius:6px;
+  font-size:12px;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.28);display:none;pointer-events:none;white-space:pre-line}
+details.legendbox{margin:8px 0 4px;font-size:13px}
+details.legendbox summary{cursor:pointer;color:var(--accent);font-weight:600}
+details.legendbox .lgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+@media(max-width:900px){details.legendbox .lgrid{grid-template-columns:1fr}}
+details.legendbox dl{margin:0;font-size:12px;color:var(--muted)}
+details.legendbox dt{font-weight:600;color:var(--ink);margin-top:4px}
+details.legendbox dd{margin:0 0 4px 0}
 </style>
 </head>
 <body>
 <header>
-  <h1>Command+V · 百佳採購規劃工作台</h1>
+  <h1>Command+V · PARKnSHOP Indent Planning Workbench</h1>
   <div class="badges" id="badges"></div>
 </header>
 <nav>
-  <button data-view="plan" class="active">計劃</button>
-  <button data-view="eval">評估</button>
-  <button data-view="data">數據與設置</button>
+  <button data-view="plan" class="active">Plan</button>
+  <button data-view="eval">Evaluation</button>
+  <button data-view="data">Data &amp; Settings</button>
 </nav>
 <main>
+  <div class="banner" id="offline">
+    <b>The page cannot reach the planning server.</b>
+    Start the workbench from the repo folder with
+    <code>python 07_互動決策工作台/啟動採購與追單工作台.py</code>
+    and open <code>http://127.0.0.1:8535</code> in your browser.
+    Do not open the HTML file directly, and do not use the preview panel for it — the buttons only work on the server URL.
+  </div>
   <div class="err" id="err"></div>
   <div class="okmsg" id="okmsg"></div>
+  <div id="tip"></div>
 
   <!-- ============================ PLAN ============================ -->
   <section class="view active" id="view-plan">
     <div id="plan-empty" class="card" style="display:none">
-      <h2>尚未匯入資料</h2>
-      <p class="muted">請到「數據與設置」輸入本機 CSV / Excel 路徑，預覽、分類 MOQ 子表並確認匯入；完成後返回計劃頁。</p>
-      <button class="btn" onclick="switchView('data')">前往數據與設置</button>
+      <h2>No data imported yet</h2>
+      <ol class="steps">
+        <li><b>Import a file.</b> Open <b>Data &amp; Settings</b>, paste the full path of the sales / MOQ workbook
+          (<code>.xlsx</code> or <code>.csv</code>) and click <b>Preview</b>. If the server says the folder is not allowed,
+          click <b>Allow folder</b> in the message and the preview runs again.</li>
+        <li><b>Check the MOQ blocks.</b> Preview lists every MOQ block it found with a suggested rule type. Correct any
+          wrong suggestion, then click <b>Import</b>. Unconfirmed blocks are stored but never applied.</li>
+        <li><b>Calculate the plan.</b> Come back here and click <b>Recalculate plan</b>. Click any SKU row to see its
+          forecast, weekly ledger, what-if and approve / reject it.</li>
+      </ol>
+      <button class="btn" onclick="switchView('data')">Go to Data &amp; Settings</button>
     </div>
     <div id="plan-main">
       <div class="tiles" id="plan-tiles"></div>
       <div class="card">
         <div class="row" style="justify-content:space-between">
           <div class="row">
-            <label class="field">搜尋 SKU / 供應商 / 品牌 / COO
-              <input id="q" placeholder="例如 DGEHID 或 supplier" oninput="debounceLoad()">
+            <label class="field"><span class="lbl">Search SKU / supplier / brand / COO</span>
+              <input id="q" placeholder="e.g. DGEHID or SUP1" oninput="debounceLoad()">
             </label>
-            <label class="field">審批狀態
+            <label class="field"><span class="lbl">Approval status <span class="q" data-tipkey="status"></span></span>
               <select id="statusFilter" onchange="loadSkus()">
-                <option value="">全部</option><option>Pending</option><option>Approved</option>
+                <option value="">All</option><option>Pending</option><option>Approved</option>
                 <option>Rejected</option><option>Needs review</option>
               </select>
             </label>
-            <label class="field">只顯示有阻斷警報
-              <select id="blockFilter" onchange="loadSkus()"><option value="">否</option><option value="1">是</option></select>
+            <label class="field"><span class="lbl">Blocking alerts only <span class="q" data-tipkey="alerts"></span></span>
+              <select id="blockFilter" onchange="loadSkus()"><option value="">No</option><option value="1">Yes</option></select>
             </label>
           </div>
           <div class="row">
-            <button class="btn secondary" onclick="createPlan()">重算計劃</button>
-            <button class="btn secondary" onclick="exportCsv('default')">下載 AI 預設預測 CSV</button>
-            <button class="btn secondary" onclick="exportCsv('final')">下載最終決策 CSV</button>
+            <button class="btn secondary" onclick="createPlan()">Recalculate plan</button>
+            <button class="btn secondary" onclick="exportCsv('default')">Download AI default forecast CSV</button>
+            <button class="btn secondary" onclick="exportCsv('final')">Download final decision CSV</button>
           </div>
         </div>
+        <p class="muted" style="margin:8px 0 0">Click a row to open the SKU. <b>Pending</b> is never treated as approved.
+          Hover the <span class="q">?</span> marks for an explanation of any column or value.</p>
         <div class="table-wrap" style="margin-top:10px">
           <table>
-            <thead><tr><th>SKU</th><th>供應商</th><th>COO</th><th>品牌</th><th>狀態</th><th>AI 箱數</th><th>批准箱數</th><th>期間需求</th><th>警報</th></tr></thead>
+            <thead><tr><th>SKU</th><th>Supplier</th><th>COO</th><th>Brand</th>
+              <th>Status <span class="q" data-tipkey="status"></span></th>
+              <th>AI cases <span class="q" data-tipkey="ai_cases"></span></th>
+              <th>Approved cases <span class="q" data-tipkey="approved_cases"></span></th>
+              <th>Window demand D(H) <span class="q" data-tipkey="d_h"></span></th>
+              <th>Alerts <span class="q" data-tipkey="alerts"></span></th></tr></thead>
             <tbody id="sku-body"></tbody>
           </table>
         </div>
@@ -126,7 +168,7 @@ pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:aut
           <h2 id="d-title">SKU</h2>
           <div class="row">
             <span id="d-status"></span>
-            <button class="btn ghost" onclick="document.getElementById('detail').style.display='none'">收起</button>
+            <button class="btn ghost" onclick="document.getElementById('detail').style.display='none'">Close</button>
           </div>
         </div>
         <div class="muted" id="d-sub"></div>
@@ -135,68 +177,81 @@ pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:aut
 
         <div class="grid2" style="margin-top:12px">
           <div>
-            <h3>逐週預測、庫存與需求</h3>
+            <h3>Weekly forecast, stock and demand</h3>
             <div class="legend">
-              <span><i style="background:#0b5fff"></i>AI 最終採納預測</span>
-              <span><i style="background:#9ec3ff"></i>上限 f⁺</span>
-              <span><i style="background:#0f7b45"></i>期末庫存</span>
-              <span><i style="background:#b42318"></i>流失</span>
+              <span data-tipkey="ai_forecast"><i style="background:#0b5fff"></i>AI final forecast</span>
+              <span data-tipkey="upper_band"><i style="background:#9ec3ff"></i>Upper band f⁺</span>
+              <span data-tipkey="closing_stock"><i style="background:#0f7b45"></i>Closing stock</span>
+              <span data-tipkey="lost_sales"><i style="background:#b42318"></i>Lost sales</span>
             </div>
             <div id="d-chart"></div>
-            <h3>規則軌跡（已套用 / 待確認）</h3>
+            <h3>Rule trail (applied / unconfirmed) <span class="q" data-tipkey="rule_trail"></span></h3>
             <div class="table-wrap" style="max-height:200px">
-              <table><thead><tr><th>類型</th><th>範圍</th><th>值</th><th>單位</th><th>來源</th><th>狀態</th></tr></thead>
+              <table><thead><tr>
+                <th>Type <span class="q" data-tipkey="rule_type"></span></th>
+                <th>Scope <span class="q" data-tipkey="rule_scope"></span></th>
+                <th>Value <span class="q" data-tipkey="rule_value"></span></th>
+                <th>Unit <span class="q" data-tipkey="rule_unit"></span></th>
+                <th>Source <span class="q" data-tipkey="rule_source"></span></th>
+                <th>Status <span class="q" data-tipkey="rule_status"></span></th></tr></thead>
               <tbody id="d-rules"></tbody></table>
             </div>
-            <h3>每周台帳</h3>
+            <h3>Weekly ledger</h3>
             <div class="table-wrap" style="max-height:240px">
-              <table><thead><tr><th>週</th><th>期初</th><th>到貨</th><th>需求</th><th>期末</th><th>流失</th></tr></thead>
+              <table><thead><tr>
+                <th>Week <span class="q" data-tipkey="ledger_week"></span></th>
+                <th>Opening <span class="q" data-tipkey="ledger_opening"></span></th>
+                <th>Arrival <span class="q" data-tipkey="ledger_arrival"></span></th>
+                <th>Demand <span class="q" data-tipkey="ledger_demand"></span></th>
+                <th>Closing <span class="q" data-tipkey="ledger_closing"></span></th>
+                <th>Lost <span class="q" data-tipkey="ledger_lost"></span></th></tr></thead>
               <tbody id="d-ledger"></tbody></table>
             </div>
           </div>
           <div>
-            <h3>預測覆蓋（What-if）</h3>
-            <p class="muted small">只覆蓋此 SKU、此週；AI 原值仍保留，不影響其他 SKU、活動模型或活動政策。覆蓋需填原因。</p>
+            <h3>Forecast override (what-if)</h3>
+            <p class="muted small">Overrides only this SKU and this week. The AI value is kept separately and no other SKU,
+              model or policy is changed. A reason is required.</p>
             <div class="row">
-              <label class="field">週 <input id="ov-week" type="number" min="1" max="52" value="1"></label>
-              <label class="field">覆蓋值（件） <input id="ov-value" type="number" step="any"></label>
-              <label class="field">原因 <input id="ov-reason" placeholder="必填"></label>
-              <button class="btn secondary" onclick="saveOverride()">儲存覆蓋</button>
+              <label class="field"><span class="lbl">Week <span class="q" data-tipkey="ov_week"></span></span><input id="ov-week" type="number" min="1" max="52" value="1"></label>
+              <label class="field"><span class="lbl">Override value (units) <span class="q" data-tipkey="ov_value"></span></span><input id="ov-value" type="number" step="any"></label>
+              <label class="field"><span class="lbl">Reason <span class="q" data-tipkey="ov_reason"></span></span><input id="ov-reason" placeholder="required"></label>
+              <button class="btn secondary" onclick="saveOverride()">Save override</button>
             </div>
-            <h3>每 SKU 設定</h3>
+            <h3>Per-SKU settings</h3>
             <div class="row">
-              <label class="field">覆核週數 R <input id="s-review" type="number" min="1" max="52"></label>
-              <label class="field">安全最低週 S<sub>min</sub> <input id="s-safety" type="number" min="0" max="52"></label>
-              <label class="field">決策週 <input id="s-dweek" type="number" min="1" max="52"></label>
-              <label class="field">庫存 <input id="s-stock" type="number" step="any"></label>
-              <label class="field">預留 <input id="s-reserved" type="number" step="any"></label>
-              <label class="field">WAC <input id="s-wac" type="number" step="any"></label>
+              <label class="field"><span class="lbl">Review weeks R <span class="q" data-tipkey="s_review"></span></span><input id="s-review" type="number" min="1" max="52"></label>
+              <label class="field"><span class="lbl">Safety floor S<sub>min</sub> <span class="q" data-tipkey="s_safety"></span></span><input id="s-safety" type="number" min="0" max="52"></label>
+              <label class="field"><span class="lbl">Decision week <span class="q" data-tipkey="s_dweek"></span></span><input id="s-dweek" type="number" min="1" max="52"></label>
+              <label class="field"><span class="lbl">Stock <span class="q" data-tipkey="s_stock"></span></span><input id="s-stock" type="number" step="any"></label>
+              <label class="field"><span class="lbl">Reserved <span class="q" data-tipkey="s_reserved"></span></span><input id="s-reserved" type="number" step="any"></label>
+              <label class="field"><span class="lbl">WAC <span class="q" data-tipkey="s_wac"></span></span><input id="s-wac" type="number" step="any"></label>
             </div>
             <div class="row" style="margin-top:6px">
-              <label class="field">修改原因 <input id="s-reason" placeholder="必填"></label>
-              <button class="btn secondary" onclick="saveSettings()">儲存設定</button>
+              <label class="field"><span class="lbl">Change reason <span class="q" data-tipkey="s_reason"></span></span><input id="s-reason" placeholder="required"></label>
+              <button class="btn secondary" onclick="saveSettings()">Save settings</button>
             </div>
             <p class="muted small" id="s-src"></p>
 
-            <h3>情景試算（What-if）</h3>
+            <h3>Scenario what-if (not saved)</h3>
             <div class="row">
-              <label class="field">需求倍率 <input id="w-mult" type="number" step="0.05" value="1"></label>
-              <label class="field">庫存 <input id="w-stock" type="number" step="any" placeholder="不變"></label>
-              <label class="field">精確箱數 <input id="w-exact" type="number" step="1" placeholder="不變"></label>
-              <button class="btn secondary" onclick="runWhatIf()">比較此 SKU 的情景</button>
+              <label class="field"><span class="lbl">Demand multiplier <span class="q" data-tipkey="w_mult"></span></span><input id="w-mult" type="number" step="0.05" value="1"></label>
+              <label class="field"><span class="lbl">Stock <span class="q" data-tipkey="w_stock"></span></span><input id="w-stock" type="number" step="any" placeholder="unchanged"></label>
+              <label class="field"><span class="lbl">Exact cases <span class="q" data-tipkey="w_exact"></span></span><input id="w-exact" type="number" step="1" placeholder="unchanged"></label>
+              <button class="btn secondary" onclick="runWhatIf()">Compare this SKU</button>
             </div>
             <div id="w-result" class="small" style="margin-top:8px"></div>
 
-            <h3>逐 SKU 審批</h3>
+            <h3>Per-SKU approval</h3>
             <div class="row">
-              <label class="field">批准箱數 <input id="a-cases" type="number" min="0" step="1"></label>
-              <label class="field">理由 <input id="a-reason" placeholder="偏離 AI 或拒絕時必填"></label>
-              <label class="field">操作者 <input id="a-actor" value="planner"></label>
+              <label class="field"><span class="lbl">Approved cases <span class="q" data-tipkey="a_cases"></span></span><input id="a-cases" type="number" min="0" step="1"></label>
+              <label class="field"><span class="lbl">Reason <span class="q" data-tipkey="a_reason"></span></span><input id="a-reason" placeholder="required to deviate or reject"></label>
+              <label class="field"><span class="lbl">Actor <span class="q" data-tipkey="a_actor"></span></span><input id="a-actor" value="planner"></label>
             </div>
             <div class="row" style="margin-top:6px">
-              <button class="btn ok" onclick="approve('Approved')">批准此 SKU</button>
-              <button class="btn danger" onclick="approve('Rejected')">拒絕</button>
-              <button class="btn ghost" onclick="approve('Needs review')">標為需覆核</button>
+              <button class="btn ok" onclick="approve('Approved')">Approve</button>
+              <button class="btn danger" onclick="approve('Rejected')">Reject</button>
+              <button class="btn ghost" onclick="approve('Needs review')">Mark needs review</button>
             </div>
             <div id="a-log" class="muted small" style="margin-top:8px"></div>
           </div>
@@ -208,35 +263,69 @@ pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:aut
   <!-- ============================ EVALUATION ============================ -->
   <section class="view" id="view-eval">
     <div class="card">
-      <h2>預測模型評估（walk-forward，pooled WAPE / Bias / 覆蓋率）</h2>
-      <p class="muted">同一 held-out SKU-週上比較 MA4、PnS 現行預測與候選模型；候選須先通過防洩漏與 WAPE 門檻才可發布。評估與計劃分開計分。</p>
-      <button class="btn secondary" onclick="loadEval()">重新計算評估</button>
+      <h2>1 · Evaluation dataset</h2>
+      <p class="muted">Choose which imported data the walk-forward test runs on, preview what is inside it, then run the test.
+        The test only scores forecasts — it never changes the plan, the model or the policy.</p>
+      <div class="row">
+        <label class="field" style="min-width:340px"><span class="lbl">Dataset <span class="q" data-tipkey="ev_dataset"></span></span>
+          <select id="ev-dataset" onchange="clearEvalPreview()"></select>
+        </label>
+        <label class="field"><span class="lbl">SKU (optional) <span class="q" data-tipkey="ev_sku"></span></span>
+          <input id="ev-sku" placeholder="blank = all SKUs" oninput="clearEvalPreview()">
+        </label>
+        <button class="btn secondary" onclick="previewDataset()">Preview data</button>
+        <button class="btn" onclick="loadEval()">Run evaluation on this dataset</button>
+      </div>
+      <div id="ev-dataset-info" class="muted" style="margin-top:6px"></div>
+      <div id="ev-preview" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Forecast accuracy (walk-forward, pooled WAPE / Bias / coverage)</h2>
+      <p class="muted">Compares MA4, the current PnS forecast (benchmark only, not truth) and the candidate model on the same
+        held-out SKU-weeks. A candidate must pass leakage and WAPE gates before it can be published. Evaluation is scored
+        separately from the plan.</p>
+      <div id="eval-scope" class="muted"></div>
       <div id="eval-models" style="margin-top:10px"></div>
-      <h3>Band 覆蓋與校準建議</h3>
+      <h3>WAPE by fold and model</h3>
+      <div id="eval-chart"></div>
+      <div class="legend" id="eval-legend"></div>
+      <h3>Band coverage and calibration advice <span class="q" data-tipkey="calibration"></span></h3>
       <div id="eval-band" class="muted"></div>
-      <h3>Fold 明細</h3>
+      <h3>Fold detail <span class="q" data-tipkey="fold"></span></h3>
       <div class="table-wrap" style="max-height:260px"><table>
-        <thead><tr><th>Fold</th><th>訓練至</th><th>驗證週</th><th>模型</th><th>N</th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Coverage</th></tr></thead>
+        <thead><tr><th>Fold</th>
+          <th>Train to <span class="q" data-tipkey="train_to"></span></th>
+          <th>Validation weeks <span class="q" data-tipkey="val_weeks"></span></th>
+          <th>Model <span class="q" data-tipkey="model"></span></th>
+          <th>N <span class="q" data-tipkey="n_pairs"></span></th>
+          <th>WAPE <span class="q" data-tipkey="wape"></span></th>
+          <th>Bias <span class="q" data-tipkey="bias"></span></th>
+          <th>MAE <span class="q" data-tipkey="mae"></span></th>
+          <th>Coverage <span class="q" data-tipkey="coverage"></span></th></tr></thead>
         <tbody id="eval-folds"></tbody></table></div>
     </div>
     <div class="card">
-      <h2>決策政策版本（費率與偏好權重分開）</h2>
-      <p class="muted">權重只用於可行候選排序，不能繞過 MOQ/MOV、OOS、載重、CBM 或尺寸硬限制。費率為有單位的成本；權重為無量綱偏好。</p>
+      <h2>3 · Decision policy versions (rates and preference weights kept separate)</h2>
+      <p class="muted">Weights only rank feasible candidates — they can never bypass MOQ/MOV, OOS, weight, CBM or dimension
+        limits. Rates are unit-bearing costs; weights are unitless preferences that must sum to 1. Hover a <span class="q">?</span>
+        for what each field does.</p>
       <div class="row">
-        <label class="field">band b <input id="p-band" type="number" step="0.01" min="0" max="0.99"></label>
-        <label class="field">需求權重 w<sub>D</sub> <input id="p-wd" type="number" step="0.05" min="0" max="1"></label>
-        <label class="field">最低規則權重 w<sub>M</sub> <input id="p-wm" type="number" step="0.05" min="0" max="1"></label>
-        <label class="field">裝櫃偏好 w<sub>F</sub> <input id="p-wf" type="number" step="0.05" min="0" max="1"></label>
-        <label class="field">持有費率 / 件週 <input id="p-hold" type="number" step="any" placeholder="null"></label>
-        <label class="field">缺貨費率 / 件週 <input id="p-short" type="number" step="any" placeholder="null"></label>
-        <label class="field">情景數 N <input id="p-scen" type="number" min="0" max="5000"></label>
-        <label class="field">seed <input id="p-seed" type="number"></label>
+        <label class="field"><span class="lbl">Band b <span class="q" data-tipkey="band"></span></span><input id="p-band" type="number" step="0.01" min="0" max="0.99"></label>
+        <label class="field"><span class="lbl">Demand weight w<sub>D</sub> <span class="q" data-tipkey="w_d"></span></span><input id="p-wd" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field"><span class="lbl">Minimum-rule weight w<sub>M</sub> <span class="q" data-tipkey="w_m"></span></span><input id="p-wm" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field"><span class="lbl">Fill preference w<sub>F</sub> <span class="q" data-tipkey="w_f"></span></span><input id="p-wf" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field"><span class="lbl">Holding rate / unit-week <span class="q" data-tipkey="p_hold"></span></span><input id="p-hold" type="number" step="any" placeholder="null"></label>
+        <label class="field"><span class="lbl">Shortage rate / unit-week <span class="q" data-tipkey="p_short"></span></span><input id="p-short" type="number" step="any" placeholder="null"></label>
+        <label class="field"><span class="lbl">Scenario count N <span class="q" data-tipkey="p_scen"></span></span><input id="p-scen" type="number" min="0" max="5000"></label>
+        <label class="field"><span class="lbl">Seed <span class="q" data-tipkey="p_seed"></span></span><input id="p-seed" type="number"></label>
       </div>
       <div class="row" style="margin-top:8px">
-        <label class="field">政策名稱 <input id="p-name" placeholder="candidate"></label>
-        <label class="field">備註 <input id="p-note" placeholder="為何調整"></label>
-        <button class="btn secondary" onclick="createPolicy()">儲存為候選政策</button>
+        <label class="field"><span class="lbl">Policy name</span><input id="p-name" placeholder="candidate"></label>
+        <label class="field"><span class="lbl">Note <span class="q" data-tipkey="policy_note"></span></span><input id="p-note" placeholder="why this change"></label>
+        <button class="btn secondary" onclick="createPolicy()">Save as candidate policy</button>
       </div>
+      <p class="muted" style="margin:6px 0 0">A candidate policy never affects planning until you publish it. <span class="q" data-tipkey="policy_candidate"></span></p>
       <div id="policy-list" style="margin-top:12px"></div>
     </div>
   </section>
@@ -244,62 +333,301 @@ pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:aut
   <!-- ============================ DATA ============================ -->
   <section class="view" id="view-data">
     <div class="card">
-      <h2>資料匯入（先預覽，再確認）</h2>
-      <p class="muted">輸入本機 CSV 或 XLSX 路徑（服務端可讀）。預覽不寫入任何業務歷史；確認後才保存正規化資料、來源 manifest 與版本。</p>
+      <h2>1 · Import a data source (preview first, then confirm)</h2>
+      <div class="help">Enter the full path of a local <b>.xlsx</b> or <b>.csv</b> file on this machine (the server reads it).
+        Surrounding spaces and quotes are removed automatically. <b>Preview</b> reads the file and checks quality but writes
+        nothing. <b>Import</b> saves the normalised data, the source manifest and the rule versions.</div>
       <div class="row">
-        <label class="field" style="flex:1">來源路徑
-          <input id="src-path" placeholder="C:\path\to\workbook.xlsx" style="min-width:420px">
+        <label class="field" style="flex:1"><span class="lbl">Source file path <span class="q" data-tipkey="src_path"></span></span>
+          <input id="src-path" placeholder="C:\path\to\workbook.xlsx" style="min-width:420px" onchange="this.value=cleanPath(this.value)">
         </label>
-        <button class="btn secondary" onclick="previewSource()">預覽</button>
+        <button class="btn secondary" id="src-preview-btn" onclick="previewSource()">Preview</button>
       </div>
+      <div class="muted" id="src-progress" style="margin-top:6px"></div>
       <div id="src-preview" style="margin-top:10px"></div>
       <div id="src-blocks" style="margin-top:10px"></div>
+      <details class="legendbox">
+        <summary>What do the MOQ block types and scopes mean?</summary>
+        <div class="lgrid">
+          <dl>
+            <dt>Max cases per container</dt><dd>A cap on how many cases of one item fit in a 20ft/40ft container (from columns like “Max Cases per 20ft Containers”). The order is rounded down to fit the container.</dd>
+            <dt>Cases per pallet layer</dt><dd>How many cases fit on one pallet layer; with the max layers it gives cases per pallet.</dd>
+            <dt>Cases per pallet + pallets per container</dt><dd>Cases per pallet and how many pallets fit in a 20ft/40ft container.</dd>
+            <dt>Weight per case + container weight limit</dt><dd>Kilograms per case and the maximum payload of the container; used to cap the order.</dd>
+            <dt>CBM per case + container CBM limit + MOQ</dt><dd>Volume per case, the container volume limit, and the minimum order quantity in cases.</dd>
+            <dt>Brand-level MOQ / MOV / WAC</dt><dd>Minimum order quantity or value for a brand, and the unit cost (WAC) used to check the minimum order value (MOV).</dd>
+            <dt>Unclassified</dt><dd>Kept in the import record, but its rules are never applied to planning.</dd>
+          </dl>
+          <dl>
+            <dt>Scope: Supplier</dt><dd>The rule applies to every item of that supplier.</dd>
+            <dt>Scope: Supplier + COO</dt><dd>The rule applies only to items of that supplier from that country of origin (e.g. “Japan__B2”, “NO Mixture of COO allowed”).</dd>
+            <dt>Scope: Brand</dt><dd>The rule applies to every item of that brand, across suppliers.</dd>
+            <dt>Scope: SKU</dt><dd>The rule applies to that single item only.</dd>
+            <dt>Why classification matters</dt><dd>Only classified blocks produce confirmed rules. A wrong type or scope can put a rule on the wrong items or give it the wrong unit — check the suggestion against the sheet before importing.</dd>
+          </dl>
+        </div>
+      </details>
     </div>
     <div class="card">
-      <h2>已匯入來源</h2>
+      <h2>2 · Allowed source folders <span class="q" data-tipkey="allowed_dirs"></span></h2>
+      <div class="help">For safety the server only reads files inside these folders. If your workbook lives elsewhere
+        (for example in a competition materials folder), add its folder here — or click <b>Allow folder</b> on the error
+        message. Allowing a folder does not import anything by itself.</div>
+      <div class="row">
+        <label class="field" style="flex:1"><span class="lbl">Folder path</span>
+          <input id="srcdir-input" placeholder="C:\path\to\folder" style="min-width:420px" onchange="this.value=cleanPath(this.value)">
+        </label>
+        <button class="btn secondary" onclick="addSourceDir()">Add folder</button>
+      </div>
+      <div class="table-wrap" style="max-height:180px;margin-top:10px"><table>
+        <thead><tr><th>Folder</th><th style="width:110px">Action</th></tr></thead>
+        <tbody id="srcdir-list"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Imported sources <span class="q" data-tipkey="imported_batch"></span></h2>
       <div class="table-wrap" style="max-height:200px"><table>
-        <thead><tr><th>Batch</th><th>類型</th><th>檔案</th><th>列數</th><th>匯入時間</th><th>SHA256</th></tr></thead>
+        <thead><tr><th>Batch</th><th>Kind</th><th>File</th><th>Rows <span class="q" data-tipkey="src_sales_rows"></span></th><th>Imported at</th><th>SHA256 <span class="q" data-tipkey="sha"></span></th></tr></thead>
         <tbody id="src-list"></tbody></table></div>
     </div>
     <div class="card">
-      <h2>備份與恢復</h2>
+      <h2>Backups and restore <span class="q" data-tipkey="backup"></span></h2>
       <div class="row">
-        <label class="field">備註 <input id="bk-note" placeholder="before change"></label>
-        <button class="btn secondary" onclick="createBackup()">建立備份</button>
-        <button class="btn ghost" onclick="loadBackups()">重新整理</button>
+        <label class="field">Note <input id="bk-note" placeholder="before change"></label>
+        <button class="btn secondary" onclick="createBackup()">Create backup</button>
+        <button class="btn ghost" onclick="loadBackups()">Refresh</button>
       </div>
       <div class="table-wrap" style="max-height:220px;margin-top:10px"><table>
-        <thead><tr><th>備份 ID</th><th>建立時間</th><th>備註</th><th>檔案數</th><th>動作</th></tr></thead>
+        <thead><tr><th>Backup ID</th><th>Created at</th><th>Note</th><th>Files</th><th>Actions</th></tr></thead>
         <tbody id="bk-list"></tbody></table></div>
-      <p class="muted">恢復前會自動備份目前狀態，並要求明確確認。</p>
+      <p class="muted">Restoring first backs up the current state, and asks for explicit confirmation.</p>
     </div>
   </section>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
-let STATE = {status:null, runId:null, sku:null, detail:null, preview:null};
+let STATE = {status:null, runId:null, sku:null, detail:null, preview:null, evalPreview:null};
 let timer = null;
 
+/* ---------------- hover explanations ---------------- */
+const TIPS = {
+  // plan table
+  "status":"Pending = not reviewed yet (never treated as approved).\nApproved = planner accepted the quantity.\nRejected = no order.\nNeeds review = must be re-checked, e.g. after another SKU in the same supplier × COO group changed the shared container plan.",
+  "ai_cases":"Cases suggested by the formula: demand over the order window minus available stock and timely inbound, rounded up to full cases, then raised to the MOQ/MOV floor.\n1 case = case pack units.",
+  "approved_cases":"Cases the planner approved. Blank while Pending.",
+  "d_h":"Total forecast demand over the order window H = L + R + S weeks, starting at the decision week (clipped at week 52).",
+  "alerts":"Red alerts block approval: OOS_RISK, MOQ_MOV_UNMET, CONTAINER_INVALID, DATA_INVALID.\nAmber alerts are warnings or provisional estimates and do not block.",
+  // alert codes
+  "OOS_RISK":"Blocking. Upper-band demand over lead + review weeks, (1+b)·D(L+R), is larger than what the stock position plus safety weeks covers. Adding safety weeks S until D(L+R+S) ≥ (1+b)·D(L+R) would clear it.",
+  "MOQ_MOV_UNMET":"Blocking. The order does not reach a supplier / brand / SKU minimum order quantity (MOQ) or minimum order value (MOV) and the gap cannot be topped up within the rules.",
+  "CONTAINER_INVALID":"Blocking. The container plan for this supplier × COO group is impossible: it exceeds a container limit (cases, weight, CBM, pallet positions) or the cargo geometry does not fit.",
+  "DATA_INVALID":"Blocking. Data needed for this SKU is missing or invalid (lead time, case pack, stock state, unconfirmed rule, MOV without WAC, forecast not estimable). Fix the data or confirm the rule first.",
+  "PROVISIONAL_ESTIMATE":"Informational. Some forecast weeks, or the safety-weeks value, come from a provisional AI estimate rather than a confirmed value.",
+  "HORIZON_CLIPPED":"Informational. L + R + S would run past week 52, so the order window is cut at week 52.",
+  "EMPTY":"Informational. Stock reaches zero at the listed week under the agreed forecast, before any new order can arrive.",
+  "LATE_ORDER":"Informational. The order should already have been placed (order week is before the decision week).",
+  "MODEL_HEALTH":"Informational. The active forecast model failed a health check.",
+  "BELOW_THRESHOLD":"Informational. Demand is below the threshold where ordering is worthwhile.",
+  "DELISTED_WITH_STOCK":"Informational. The SKU is delisted but still has stock on hand.",
+  // detail KPIs
+  "raw_units":"max(0, D(H) − (stock − reserved) − timely inbound), before rounding up to full cases and before any MOQ/MOV top-up.",
+  "band_high":"Forecast total over lead + review weeks × (1 + b). The OOS rule compares D(L+R+S) against this number.",
+  "l_r_s_h":"L = lead time in weeks (lead days ÷ 7, rounded up); R = review period in weeks; S = safety weeks; H = L + R + S = order window, clipped at week 52.",
+  "safety_source":"Where S came from:\nhuman_minimum = your S_min setting\nhuman_minimum_insufficient = your S_min is below what the OOS rule needs, so the AI value was used\nai_recommended_provisional = smallest S ≥ S_min with D(L+R+S) ≥ (1+b)·D(L+R)\ndefault_provisional = policy default.",
+  "order_week":"Latest week the order should be placed: decision week − L − R (at least 1). If that is before the decision week, a LATE_ORDER alert appears.",
+  "first_empty":"First week in the ledger where closing stock reaches zero: demand from that week on cannot be served without a new arrival.",
+  "available":"Stock − reserved: units free to cover demand.",
+  "timely_inbound":"Inbound purchase orders / goods in transit that arrive on or before the week they are needed.",
+  "woc":"Weeks of cover = available stock ÷ average weekly demand.",
+  "containers":"Containers needed for the whole supplier × COO group after consolidating every SKU in the group.",
+  "fill":"Share of the container's limiting capacity (cases, weight, CBM or pallet positions) that is used.",
+  "cost":"Scenario cost from the active policy rates (freight, handling, holding, shortage…). 'not assessed' when the rates are not set.",
+  // chart + tables
+  "ai_forecast":"Final forecast used by the plan: the AI forecast with any saved overrides applied.",
+  "upper_band":"Forecast × (1 + b): the conservative demand used by the OOS test.",
+  "closing_stock":"Stock at the end of each week after arrivals and demand. A flat line at zero means stockouts.",
+  "lost_sales":"Demand that could not be met because stock was zero (red marks at the bottom of the chart).",
+  "rule_trail":"Rules that apply to this SKU (SKU, brand, supplier, supplier × COO scope). Only 'confirmed' rules are applied; unconfirmed ones are shown so you can spot missing data.",
+  "rule_type":"moq = minimum order quantity (cases)\nmov = minimum order value (HKD, needs WAC)\nmax_cases_per_container / cases_per_pallet / cases_per_layer / container_pallets = container limits\nweight_per_case / max_weight_per_container = weight limits\ncbm_per_case / max_cbm_per_container = volume limits\nwac = unit cost\nmix_allowed = whether items or COOs can share an order",
+  "rule_scope":"Where the rule came from:\nsku = one item\nbrand = all items of a brand\nsupplier = all items of a supplier\nsupplier_coo = supplier + country of origin\nglobal = every item",
+  "rule_value":"Numeric value of the rule in its own unit (cases, HKD, kg, CBM, …).",
+  "rule_unit":"Unit of the value: cases, hkd, hkd_per_unit, kg, cbm, bool, weeks.",
+  "rule_source":"Sheet name and row number in the imported workbook where the rule came from — use it to check against the source file.",
+  "rule_status":"confirmed = applied to planning.\nunconfirmed / provisional = shown for information only, never applied.",
+  "ledger_week":"Week number 1–52 from the start of the year.",
+  "ledger_opening":"Stock at the start of the week.",
+  "ledger_arrival":"Units arriving this week from timely inbound / purchase orders.",
+  "ledger_demand":"Demand for the week (the agreed forecast).",
+  "ledger_closing":"Stock at the end of the week; never below zero. Zero = stockout.",
+  "ledger_lost":"Demand that could not be served this week.",
+  // override / settings / what-if / approval
+  "ov_week":"Week (1–52) whose forecast you override, for this SKU only.",
+  "ov_value":"Demand (units) to use for that week instead of the AI forecast. 0 is allowed.",
+  "ov_reason":"Why you override. Required; stored with the override.",
+  "s_review":"R, review weeks: how often orders are reviewed. The order covers lead time + R weeks (plus safety). Default comes from the policy (2 weeks).\nBigger R = larger, less frequent orders; smaller R = smaller, more frequent orders.",
+  "s_safety":"S_min, safety floor: the lowest number of safety weeks the OOS rule may recommend. 0 = no floor.\nHigher floor = more stock and more cases; lower = leaner but more stockout risk.",
+  "s_dweek":"Decision week (1–52): the week the plan is evaluated at. Demand before it is ignored; all windows start here.",
+  "s_stock":"On-hand stock at the decision week, in units. More stock = fewer cases ordered.",
+  "s_reserved":"Units already committed and unavailable (e.g. allocated elsewhere). Available stock = stock − reserved.",
+  "s_wac":"Weighted average cost per unit. Used only to check minimum order value (MOV) rules. Leave blank if unknown — MOV rules then raise a DATA_INVALID alert.",
+  "s_reason":"Why you changed the settings. Required; stored in the audit trail with your actor name.",
+  "w_mult":"Multiplies every forecast week of this SKU by this factor for the scenario only (1 = unchanged, 1.2 = +20% demand). Nothing is saved.",
+  "w_stock":"Replaces on-hand stock for the scenario only. Blank = keep current stock.",
+  "w_exact":"Forces the scenario to a fixed number of cases and shows the resulting alerts and container plan. Blank = let the formula decide.",
+  "a_cases":"Cases you approve. Defaults to the AI quantity. Changing it requires a reason; if the shared container plan changes, other approved SKUs in the same supplier × COO group go back to Needs review.",
+  "a_reason":"Required when you reject, or when the approved quantity differs from the AI quantity. Stored in the approval log.",
+  "a_actor":"Your name or role, stored on the approval record.",
+  // evaluation
+  "ev_dataset":"Which imported data the test runs on.\n'All imported data' pools every imported file. A batch is one imported file (identified by the first 10 characters of its SHA-256). Choose one to score that file alone.",
+  "ev_sku":"Optional. Type a SKU code to evaluate only that item (case-insensitive, exact match). Blank = every SKU in the dataset.",
+  "model":"MA4 = mean of the previous 4 weeks of sales (the active baseline).\nPnS = the forecast column from the imported file (benchmark only, not truth).\nLightGBM = optional candidate, shown only when installed.",
+  "n_pairs":"Number of held-out SKU-week rows scored (pairs of forecast and actual).",
+  "wape":"Weighted absolute percentage error: Σ|forecast − actual| ÷ Σ actual × 100%. Lower is better; 0% would be perfect. Dominated by high-volume SKUs.",
+  "bias":"Σ(forecast − actual) ÷ Σ actual × 100%.\nPositive = forecast too high (over-forecast); negative = too low (under-forecast).",
+  "mae":"Mean absolute error in units per SKU-week.",
+  "coverage":"Share of held-out weeks where actual sales were within ±b of the forecast.",
+  "fold":"A fold is one test window: the model only sees sales up to the 'train to' week T and is scored on the next 4 weeks (T+1..T+4).\nFolds use T = 26, 30, 34, 38, 42, 46, so no future data leaks into a forecast.",
+  "train_to":"Last week the model is allowed to see in this fold.",
+  "val_weeks":"The four held-out weeks the forecast is scored on.",
+  "calibration":"Suggests b from the held-out PnS errors: the 95th percentile of |actual ÷ forecast − 1|. '95%' is a target label, not a confidence interval. Needs at least 30 samples.",
+  "band":"Width of the uncertainty band: upper = forecast × (1 + b), lower = forecast × (1 − b).\nThe OOS rule requires demand over L+R+S to reach (1+b)·D(L+R).\nBigger b = more conservative (more safety stock, more cases, fewer stockouts); smaller b = leaner orders, more stockout risk.",
+  "w_d":"Weight of 'meets demand' when ranking feasible order candidates.\nWeights must sum to 1 and only reorder candidates that already pass every hard limit (MOQ/MOV, OOS, weight, CBM, container geometry).",
+  "w_m":"Weight of 'cheapest way to satisfy minimum order rules' in candidate ranking. Higher = prefer candidates closer to MOQ/MOV instead of over-ordering.",
+  "w_f":"Weight of 'fuller containers' in candidate ranking. Higher = prefer candidates that fill containers better.",
+  "p_hold":"Holding cost per unit per week (your currency). Used only in the scenario cost score. Leave blank (null) to not assess it.",
+  "p_short":"Shortage cost per unit per week of unmet demand. Used only in the scenario cost score. Leave blank (null) to not assess it.",
+  "p_scen":"Number of random demand scenarios used to estimate the stockout rate in what-if. 0 = no estimate ('not estimable').\nMore scenarios = smoother estimate, slower.",
+  "p_seed":"Random seed for those scenarios. The same seed always gives the same estimate; change it to see how stable the estimate is.",
+  "policy_note":"Stored with the policy version for the audit trail.",
+  "policy_candidate":"Saving creates a new candidate policy version. It does not change planning until you publish it. The active policy is what every plan run uses.",
+  "policy_status":"active = used by every plan run (exactly one).\ncandidate = saved but not used yet; publish it to activate. \nretired = was active before, kept for the audit trail.",
+  "policy_weights":"D / M / F = demand / minimum-rule / fill weights. They must sum to 1 and only rank candidates that already satisfy every hard limit.",
+  "policy_scenario":"N = number of random demand scenarios for the stockout-rate estimate; seed = random seed so the same inputs give the same estimate.",
+  // data
+  "src_path":"Full path of a .csv or .xlsx file on this machine. Surrounding spaces and quotes are removed automatically.\nThe server only reads files inside the allowed folders below.",
+  "src_sales_rows":"Rows in the sales sheet (one per SKU × week × Normal/Promotion).",
+  "src_items":"Distinct SKU codes found in the sales sheet.",
+  "src_weeks":"Weeks present (1–52) and their range.",
+  "src_kinds":"Normal = regular weeks; Promotion = promoted weeks. The forecast model uses the sales column, not the forecast column.",
+  "src_master":"Rows in the item master sheet and the number of distinct suppliers.",
+  "src_moq":"Distinct items listed in MOQ blocks, and how many are missing from the item master (those cannot get rules until the master is imported).",
+  "src_issues":"Quality problems found while reading: negative or missing values, unknown SKUs, COO conflicts, etc. They are stored in issues.csv.",
+  "sha":"SHA-256 of the file content. It becomes the batch id (first 10 chars) and makes re-importing the same file idempotent.",
+  "block":"A detected MOQ sub-table: a header row plus the rows under it.",
+  "block_kind":"What the block describes. The suggestion is a guess from its headers — check it and correct it if wrong.\nUnclassified blocks are stored but their rules are never applied.",
+  "block_scope":"Which items the block's rules apply to: supplier (whole supplier), supplier + COO (supplier + country of origin), brand (whole brand), SKU (single item).",
+  "allowed_dirs":"Folders the server may read data files from. Add a folder to import from it; remove it to block it again. This is a safety boundary, not an import action.",
+  "imported_batch":"One committed import. The same file imported again is recognised by its SHA-256 and not appended twice.",
+  "backup":"A copy of every data table taken at a point in time. Restore replaces the current tables (after backing them up first)."
+};
+
+function q(key){ return '<span class="q" data-tip="'+esc(TIPS[key]||key)+'">?</span>'; }
+function initTips(){
+  document.querySelectorAll('[data-tipkey]').forEach(el=>{
+    const k=el.getAttribute('data-tipkey');
+    el.setAttribute('data-tip', TIPS[k]||k);
+    if(el.classList.contains('q')){ el.textContent='?'; }
+  });
+}
+function tipShow(el){
+  const tip=$('tip'); tip.textContent=el.getAttribute('data-tip')||''; tip.style.display='block';
+  const r=el.getBoundingClientRect(), w=tip.offsetWidth, h=tip.offsetHeight;
+  let x=Math.min(window.innerWidth-w-8, Math.max(8, r.left + r.width/2 - w/2));
+  let y=r.bottom+8; if(y+h>window.innerHeight-8) y=Math.max(8, r.top-h-8);
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+}
+document.addEventListener('mouseover', e=>{ const el=e.target.closest && e.target.closest('[data-tip]'); if(el) tipShow(el); });
+document.addEventListener('mouseout', e=>{ const el=e.target.closest && e.target.closest('[data-tip]'); if(el) $('tip').style.display='none'; });
+window.addEventListener('scroll', ()=>{ $('tip').style.display='none'; }, true);
+document.addEventListener('click', e=>{ if(!(e.target.closest && e.target.closest('[data-tip]'))) $('tip').style.display='none'; });
+
+/* ---------------- helpers ---------------- */
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function num(v,d=0){if(v===''||v==null||isNaN(v))return '';return Number(v).toLocaleString(undefined,{maximumFractionDigits:d});}
-function showErr(e){const el=$('err');el.textContent=(e&&e.message)?e.message:String(e);el.style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
-function showOk(m){const el=$('okmsg');el.textContent=m;el.style.display='block';setTimeout(()=>{el.style.display='none';},4000);}
+function showOffline(flag){$('offline').style.display = flag ? 'block' : 'none';}
 function clearMsg(){$('err').style.display='none';}
+function showOk(m){const el=$('okmsg');el.textContent=m;el.style.display='block';setTimeout(()=>{el.style.display='none';},5000);}
+
+function cleanPath(v){
+  let s=String(v==null?'':v).trim();
+  const pairs=[['"','"'],["'","'"],['\u201c','\u201d'],['\u2018','\u2019']];
+  let changed=true;
+  while(changed && s){ changed=false;
+    for(const p of pairs){ if(s.length>=2 && s.startsWith(p[0]) && s.endsWith(p[1])){ s=s.slice(1,-1).trim(); changed=true; } }
+    if(/^["'\u201c\u201d\u2018\u2019]/.test(s)){ s=s.slice(1).trim(); changed=true; }
+    if(/["'\u201c\u201d\u2018\u2019]$/.test(s)){ s=s.slice(0,-1).trim(); changed=true; }
+  }
+  return s;
+}
+function folderOf(p){return cleanPath(p).replace(/[\\/][^\\/]*$/,'');}
+function alertTip(code, extra){
+  const base=TIPS[code]||code;
+  return esc(extra ? base+'\n\n'+extra : base);
+}
+
+function showErr(e){
+  const el=$('err'); el.innerHTML='';
+  el.appendChild(document.createTextNode((e&&e.message)?e.message:String(e)));
+  if(e && e.code==='SOURCE_NOT_ALLOWED'){
+    const d=e.detail||{};
+    const folder=d.suggested_dir || folderOf($('src-path').value);
+    const box=document.createElement('div'); box.style.marginTop='8px';
+    box.innerHTML='<span>Allowed folders: '+((d.source_dirs||[]).map(esc).join(' · ')||'—')+'</span> ';
+    if(folder){
+      const b=document.createElement('button'); b.className='btn secondary'; b.textContent='Allow folder: '+folder;
+      b.onclick=async()=>{
+        try{
+          await api('/api/settings/sources',{method:'POST',body:JSON.stringify({path:folder})});
+          showOk('Folder allowed: '+folder); clearMsg(); await loadSourceDirs(); previewSource();
+        }catch(err){showErr(err);}
+      };
+      box.appendChild(b);
+    }
+    el.appendChild(box);
+  }
+  el.style.display='block'; window.scrollTo({top:0,behavior:'smooth'});
+}
 
 async function api(path, opts){
-  const res = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{}));
+  let res;
+  try{
+    res = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{}));
+  }catch(netErr){
+    showOffline(true);
+    const err=new Error('Cannot reach the planning server. Is the launcher still running? Open http://127.0.0.1:8535 in your browser (not the HTML file).');
+    err.code='NETWORK'; throw err;
+  }
+  showOffline(false);
   let body = null; const text = await res.text();
   try{body = text?JSON.parse(text):null;}catch(e){body=text;}
-  if(!res.ok){ const err = (body&&body.error)?body.error:{code:res.status,message:text}; const ex=new Error(err.message+' ['+err.code+']'); ex.code=err.code; ex.detail=err.details; throw ex; }
+  if(!res.ok){
+    const err = (body&&body.error)?body.error:{code:res.status,message:(typeof text==='string'&&text.slice(0,200))||('HTTP '+res.status)};
+    let msg = err.message+' ['+err.code+']';
+    if(err.code==='NOT_FOUND' && /endpoint/i.test(err.message||'')){
+      msg = 'This API route does not exist on the running server — it is still running an older version of the code. '+
+            'Stop it (Ctrl+C in its terminal) and start it again: python 07_互動決策工作台/啟動採購與追單工作台.py';
+    }
+    const ex=new Error(msg); ex.code=err.code; ex.detail=err.details; throw ex;
+  }
   return body;
+}
+
+function checkOrigin(){
+  if(location.protocol==='file:'){
+    showOffline(true);
+    $('offline').innerHTML='<b>This page is open as a local file.</b> The buttons need the local server, so open '+
+      '<code>http://127.0.0.1:8535</code> in your browser instead. Start the server from the repo folder with '+
+      '<code>python 07_互動決策工作台/啟動採購與追單工作台.py</code>';
+    return false;
+  }
+  return true;
 }
 
 function switchView(v){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.view===v));
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active', s.id==='view-'+v));
-  if(v==='data'){loadStatus();loadBackups();}
-  if(v==='eval'){loadEval();loadPolicies();}
+  if(v==='data'){loadStatus();loadBackups();loadSourceDirs();}
+  if(v==='eval'){loadDatasets().then(()=>{loadEval();loadPolicies();});}
   if(v==='plan'){loadStatus();loadSkus();}
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
@@ -307,15 +635,16 @@ document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()
 async function loadStatus(){
   try{
     const s = await api('/api/status'); STATE.status = s;
+    const pol = (s.policy && s.policy.params) ? s.policy.params : null;
     $('badges').innerHTML =
-      `<span class="badge">資料 <b>${s.data_source?esc(s.data_source.batch_id):'未匯入'}</b></span>`+
-      `<span class="badge">模型 <b>${esc(s.model.version)} · ${esc(s.model.name)}</b></span>`+
-      `<span class="badge">政策 <b>${esc(s.policy.version)} · b=${s.policy.params.band}</b></span>`+
-      `<span class="badge">水位 <b>${esc(s.watermark||'—')}</b></span>`;
+      `<span class="badge">Data <b>${s.data_source?esc(s.data_source.batch_id):'not imported'}</b></span>`+
+      `<span class="badge">Model <b>${esc(s.model.version)} · ${esc(s.model.name)}</b></span>`+
+      `<span class="badge">Policy <b>${esc(s.policy?s.policy.version:'—')}${pol?' · b='+pol.band:''}</b></span>`+
+      `<span class="badge">Watermark <b>${esc(s.watermark||'—')}</b></span>`;
     $('plan-empty').style.display = s.counts.skus ? 'none':'block';
     $('plan-main').style.display = s.counts.skus ? 'block':'none';
-    if(!$('p-band').value && s.policy){ fillPolicyForm(s.policy.params); }
-    $('src-list').innerHTML = (s.sources||[]).map(r=>`<tr><td>${esc(r.batch_id)}</td><td>${esc(r.kind)}</td><td>${esc(r.path)}</td><td>${esc(r.rows)}</td><td>${esc(r.imported_at)}</td><td class="muted">${esc((r.sha256||'').slice(0,12))}…</td></tr>`).join('') || '<tr><td colspan="6" class="muted">尚無來源</td></tr>';
+    if(!$('p-band').value && pol){ fillPolicyForm(pol); }
+    $('src-list').innerHTML = (s.sources||[]).map(r=>`<tr><td>${esc(r.batch_id)}</td><td>${esc(r.kind)}</td><td>${esc(r.path)}</td><td>${esc(r.rows)}</td><td>${esc(r.imported_at)}</td><td class="muted">${esc((r.sha256||'').slice(0,12))}…</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No sources yet</td></tr>';
   }catch(e){showErr(e);}
 }
 
@@ -325,19 +654,19 @@ async function loadSkus(){
   if(!STATE.status||!STATE.status.counts.skus) return;
   try{
     clearMsg();
-    const q = encodeURIComponent($('q').value||''); const st = encodeURIComponent($('statusFilter').value||'');
-    const data = await api(`/api/skus?q=${q}&status=${st}`);
+    const qq = encodeURIComponent($('q').value||''); const st = encodeURIComponent($('statusFilter').value||'');
+    const data = await api(`/api/skus?q=${qq}&status=${st}`);
     STATE.runId = data.run_id;
     let items = data.items;
     if($('blockFilter').value==='1') items = items.filter(x=>x.blocking);
     const c = data.counts;
     $('plan-tiles').innerHTML =
-      `<div class="tile"><div class="k">SKU 總數</div><div class="v">${data.total}</div></div>`+
+      `<div class="tile"><div class="k">Total SKUs</div><div class="v">${data.total}</div></div>`+
       `<div class="tile warn"><div class="k">Pending</div><div class="v">${c.Pending||0}</div></div>`+
       `<div class="tile ok"><div class="k">Approved</div><div class="v">${c.Approved||0}</div></div>`+
       `<div class="tile bad"><div class="k">Rejected</div><div class="v">${c.Rejected||0}</div></div>`+
       `<div class="tile"><div class="k">Needs review</div><div class="v">${c['Needs review']||0}</div></div>`+
-      `<div class="tile"><div class="k">最近輪次</div><div class="v small">${esc(data.run_id||'—')}</div></div>`;
+      `<div class="tile"><div class="k">Latest run</div><div class="v small">${esc(data.run_id||'—')}</div></div>`;
     $('sku-body').innerHTML = items.slice(0,500).map(x=>{
       const hard = x.alerts.filter(a=>['OOS_RISK','MOQ_MOV_UNMET','CONTAINER_INVALID','DATA_INVALID'].includes(a));
       const soft = x.alerts.filter(a=>!['OOS_RISK','MOQ_MOV_UNMET','CONTAINER_INVALID','DATA_INVALID','EMPTY','PROVISIONAL_ESTIMATE'].includes(a));
@@ -346,16 +675,16 @@ async function loadSkus(){
         <td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td>
         <td>${num(x.cases)}</td><td>${x.approved_cases!=null?num(x.approved_cases):''}</td>
         <td>${num(x.forecast_total)}</td>
-        <td>${hard.map(a=>`<span class="pill alert">${a}</span>`).join('')}${soft.map(a=>`<span class="pill warnp">${a}</span>`).join('')}</td></tr>`;
-    }).join('') || '<tr><td colspan="9" class="muted">沒有符合的 SKU</td></tr>';
-    $('sku-count').textContent = `顯示 ${Math.min(items.length,500)} / 符合 ${items.length} 筆（總 ${data.total}）；點擊列開啟 SKU 詳情`;
+        <td>${hard.map(a=>`<span class="pill alert" data-tip="${alertTip(a)}">${a}</span>`).join('')}${soft.map(a=>`<span class="pill warnp" data-tip="${alertTip(a)}">${a}</span>`).join('')}</td></tr>`;
+    }).join('') || '<tr><td colspan="9" class="muted">No matching SKUs</td></tr>';
+    $('sku-count').textContent = `Showing ${Math.min(items.length,500)} of ${items.length} matching SKUs (total ${data.total}); click a row to open it`;
   }catch(e){showErr(e);}
 }
 
 async function createPlan(){
-  try{clearMsg(); showOk('正在重算計劃…');
+  try{clearMsg(); showOk('Recalculating the plan…');
     const r = await api('/api/plans',{method:'POST',body:'{}'});
-    STATE.runId=r.run_id; showOk(`計劃完成：${r.lines} 個 SKU，${r.blocking} 個有阻斷警報`); await loadSkus();
+    STATE.runId=r.run_id; showOk(`Plan ready: ${r.lines} SKUs, ${r.blocking} with blocking alerts`); await loadStatus(); await loadSkus();
   }catch(e){showErr(e);}
 }
 
@@ -365,31 +694,34 @@ async function openSku(sku){
     STATE.sku=sku; STATE.detail=d; const l=d.line, m=d.master, s=d.settings;
     $('detail').style.display='block';
     $('d-title').textContent = `${sku} · ${m.supplier} · ${m.coo}`;
-    $('d-sub').innerHTML = `品牌 ${esc(m.brand)} · BU ${esc(m.bu_name)} · Lead ${esc(m.lead_days)} 天 → ${l.lead_weeks} 週 · Case ${esc(m.case_pack)} 件/箱 · 資料輪次 ${esc(d.run_id)} · 模型 ${esc(d.model.version)} · 政策 ${esc(d.policy.version)}`;
+    $('d-sub').innerHTML = `Brand ${esc(m.brand)} · BU ${esc(m.bu_name)} · Lead ${esc(m.lead_days)} days → ${l.lead_weeks} weeks · Case ${esc(m.case_pack)} units/case · Run ${esc(d.run_id)} · Model ${esc(d.model.version)} · Policy ${esc(d.policy.version)}`;
     $('d-status').innerHTML = d.approval?`<span class="pill ${esc(d.approval.status)}">${esc(d.approval.status)}</span>`:'<span class="pill Pending">Pending</span>';
     const alerts = l.alerts||[];
-    $('d-alerts').innerHTML = alerts.map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}" title="${esc(a.message)}">${esc(a.code)}：${esc(a.message)}</span>`).join('') || '<span class="muted">沒有警報</span>';
+    $('d-alerts').innerHTML = alerts.map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}" data-tip="${alertTip(a.code, a.message)}">${esc(a.code)}: ${esc(a.message)}</span>`).join('') || '<span class="muted">No alerts</span>';
     const plan = l.container_plan||{};
     $('d-kv').innerHTML = [
-      ['AI 建議箱數', num(l.cases)], ['整箱前原始件', num(l.raw_indent)],
-      ['期間需求 D(H)', num(l.forecast_total)], ['上限需求 D⁺(L+R)', num(l.band_high_total)],
-      ['L / R / S / H', `${l.lead_weeks} / ${l.review_weeks} / ${l.safety_weeks} / ${l.horizon_weeks}`],
-      ['安全週來源', l.safety_source], ['建議訂貨週', l.order_week], ['首個缺貨週', l.first_shortage_week||'—'],
-      ['可用庫存', num(l.available)], ['及時到貨', num(l.timely_inbound)], ['WOC', l.woc==null?'—':num(l.woc,1)],
-      ['貨櫃數', plan.containers==null?'—':plan.containers], ['裝櫃填充率', plan.fill_rate==null?'—':(plan.fill_rate*100).toFixed(1)+'%'],
-      ['成本（情景）', l.cost_total==null?'未評估':num(l.cost_total,1)]
-    ].map(([k,v])=>`<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+      ['AI suggested cases','ai_cases', num(l.cases)], ['Raw units before rounding','raw_units', num(l.raw_indent)],
+      ['Window demand D(H)','d_h', num(l.forecast_total)], ['Upper band D⁺(L+R)','band_high', num(l.band_high_total)],
+      ['L / R / S / H','l_r_s_h', `${l.lead_weeks} / ${l.review_weeks} / ${l.safety_weeks} / ${l.horizon_weeks}`],
+      ['Safety weeks source','safety_source', l.safety_source], ['Suggested order week','order_week', l.order_week],
+      ['First empty week','first_empty', l.first_shortage_week||'—'],
+      ['Available stock','available', num(l.available)], ['Timely inbound','timely_inbound', num(l.timely_inbound)],
+      ['WOC','woc', l.woc==null?'—':num(l.woc,1)],
+      ['Containers','containers', plan.containers==null?'—':plan.containers],
+      ['Container fill','fill', plan.fill_rate==null?'—':(plan.fill_rate*100).toFixed(1)+'%'],
+      ['Cost (scenario)','cost', l.cost_total==null?'not assessed':num(l.cost_total,1)]
+    ].map(([k,tip,v])=>`<div><div class="k">${esc(k)} ${q(tip)}</div><div class="v">${esc(v)}</div></div>`).join('');
     // settings form
     $('s-review').value = s.review_weeks==null?'':s.review_weeks;
     $('s-safety').value = s.safety_min_weeks==null?'':s.safety_min_weeks;
     $('s-dweek').value = s.decision_week;
     $('s-stock').value = s.stock; $('s-reserved').value = s.reserved; $('s-wac').value = s.wac==null?'':s.wac;
-    $('s-reason').value=''; $('s-src').textContent = `庫存來源：${s.stock_source}${s.stock_confirmed?'':'（未確認）'} · 最近更新：${s.updated_by||'—'} ${s.updated_at||''}`;
+    $('s-reason').value=''; $('s-src').textContent = `Stock source: ${s.stock_source}${s.stock_confirmed?'':' (unconfirmed)'} · last update: ${s.updated_by||'—'} ${s.updated_at||''}`;
     $('a-cases').value = d.approval && d.approval.approved_cases!=null ? d.approval.approved_cases : l.cases;
     $('a-reason').value='';
-    $('a-log').textContent = d.approval ? `上次審批：${d.approval.status} · ${d.approval.actor} · ${d.approval.created_at}${d.approval.reason?' · '+d.approval.reason:''}` : '尚未審批（Pending 不會被當作批准）';
+    $('a-log').textContent = d.approval ? `Last approval: ${d.approval.status} · ${d.approval.actor} · ${d.approval.created_at}${d.approval.reason?' · '+d.approval.reason:''}` : 'Not reviewed yet (Pending is not treated as approved)';
     // rules
-    $('d-rules').innerHTML = (d.rules||[]).map(r=>`<tr><td>${esc(r.rule_type)}</td><td>${esc(r.scope_type)}${r.sku?' / '+esc(r.sku):''}${r.brand?' / '+esc(r.brand):''}${r.container?' / '+esc(r.container):''}</td><td>${esc(r.value)}</td><td>${esc(r.unit)}</td><td class="muted">${esc(r.source_sheet)} r${esc(r.source_row)}</td><td>${r.status==='confirmed'?'<span class="pill Approved">已確認</span>':'<span class="pill alert">'+esc(r.status)+'</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">無已確認規則（未確認規則不會套用）</td></tr>';
+    $('d-rules').innerHTML = (d.rules||[]).map(r=>`<tr><td>${esc(r.rule_type)}</td><td>${esc(r.scope_type)}${r.sku?' / '+esc(r.sku):''}${r.brand?' / '+esc(r.brand):''}${r.container?' / '+esc(r.container):''}</td><td>${esc(r.value)}</td><td>${esc(r.unit)}</td><td class="muted">${esc(r.source_sheet)} r${esc(r.source_row)}</td><td>${r.status==='confirmed'?'<span class="pill Approved">confirmed</span>':'<span class="pill alert">'+esc(r.status)+'</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No confirmed rules (unconfirmed rules are never applied)</td></tr>';
     // ledger
     $('d-ledger').innerHTML = (l.ledger||[]).map(r=>`<tr${r.lost>0?' style="background:var(--bad-bg)"':''}><td>${r.week}</td><td>${num(r.opening)}</td><td>${num(r.arrival)}</td><td>${num(r.demand)}</td><td>${num(r.closing)}</td><td>${r.lost>0?num(r.lost):''}</td></tr>`).join('');
     drawChart(l);
@@ -416,7 +748,7 @@ function drawChart(line){
   ledger.filter(r=>r.lost>0).forEach(r=>{const i=r.week-1; svg+=`<rect x="${pad+i*bw}" y="${H-pad-8}" width="${bw-0.5}" height="6" fill="#b42318"/>`;});
   svg+=`<line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#9aa5b5"/>`;
   svg+=`<text x="${pad}" y="${H-8}" font-size="10" fill="#5c6675">W1</text><text x="${W/2}" y="${H-8}" font-size="10" fill="#5c6675">W26</text><text x="${W-pad-14}" y="${H-8}" font-size="10" fill="#5c6675">W52</text>`;
-  svg+=`<text x="${pad}" y="12" font-size="10" fill="#5c6675">最大 ${num(maxV,0)} 件／週</text></svg>`;
+  svg+=`<text x="${pad}" y="12" font-size="10" fill="#5c6675">Max ${num(maxV,0)} units / week</text></svg>`;
   $('d-chart').innerHTML = svg;
 }
 
@@ -427,7 +759,7 @@ async function saveSettings(){
       decision_week:Number($('s-dweek').value), stock:Number($('s-stock').value||0),
       reserved:Number($('s-reserved').value||0), wac:$('s-wac').value===''?null:Number($('s-wac').value)};
     await api(`/api/skus/${encodeURIComponent(STATE.sku)}/settings`,{method:'PUT',body:JSON.stringify({settings,actor:'planner',reason:$('s-reason').value})});
-    showOk('設定已儲存；請重算計劃以套用。'); await createPlan(); await openSku(STATE.sku);
+    showOk('Settings saved. The plan is being recalculated.'); await createPlan(); await openSku(STATE.sku);
   }catch(e){showErr(e);}
 }
 
@@ -435,165 +767,307 @@ async function saveOverride(){
   try{clearMsg();
     const body={sku:STATE.sku, week:Number($('ov-week').value), value:Number($('ov-value').value), reason:$('ov-reason').value, actor:'planner'};
     await api('/api/overrides',{method:'POST',body:JSON.stringify(body)});
-    showOk('覆蓋已儲存；重算計劃後生效。'); await createPlan(); await openSku(STATE.sku);
+    showOk('Override saved. The plan is being recalculated.'); await createPlan(); await openSku(STATE.sku);
   }catch(e){showErr(e);}
 }
 
 async function runWhatIf(){
-  try{clearMsg(); if(!STATE.runId) throw new Error('請先重算計劃');
+  try{clearMsg(); if(!STATE.runId) throw new Error('Calculate the plan first (Recalculate plan).');
     const changes={demand_multiplier:Number($('w-mult').value||1)};
     if($('w-stock').value!=='') changes.stock=Number($('w-stock').value);
     if($('w-exact').value!=='') changes.exact_cases=Number($('w-exact').value);
     const r = await api(`/api/plans/${encodeURIComponent(STATE.runId)}/what-if`,{method:'POST',body:JSON.stringify({sku:STATE.sku,changes})});
     const b=r.baseline, s=r.scenario;
-    $('w-result').innerHTML = `<table><thead><tr><th></th><th>基線</th><th>情景</th></tr></thead><tbody>
-      <tr><td>箱數</td><td>${num(b.cases)}</td><td><b>${num(s.cases)}</b>（Δ ${r.delta_cases>0?'+':''}${num(r.delta_cases)}）</td></tr>
-      <tr><td>期間需求</td><td>${num(b.forecast_total)}</td><td>${num(s.forecast_total)}</td></tr>
-      <tr><td>安全週 / horizon</td><td>${b.safety_weeks} / ${b.horizon_weeks}</td><td>${s.safety_weeks} / ${s.horizon_weeks}</td></tr>
-      <tr><td>首缺週</td><td>${b.first_shortage_week||'—'}</td><td>${s.first_shortage_week||'—'}</td></tr>
-      <tr><td>貨櫃數 / 填充率</td><td>${b.container_plan.containers??'—'} / ${b.container_plan.fill_rate==null?'—':(b.container_plan.fill_rate*100).toFixed(1)+'%'}</td>
+    $('w-result').innerHTML = `<table><thead><tr><th></th><th>Baseline</th><th>Scenario</th></tr></thead><tbody>
+      <tr><td>Cases</td><td>${num(b.cases)}</td><td><b>${num(s.cases)}</b> (Δ ${r.delta_cases>0?'+':''}${num(r.delta_cases)})</td></tr>
+      <tr><td>Window demand</td><td>${num(b.forecast_total)}</td><td>${num(s.forecast_total)}</td></tr>
+      <tr><td>Safety weeks / horizon</td><td>${b.safety_weeks} / ${b.horizon_weeks}</td><td>${s.safety_weeks} / ${s.horizon_weeks}</td></tr>
+      <tr><td>First empty week</td><td>${b.first_shortage_week||'—'}</td><td>${s.first_shortage_week||'—'}</td></tr>
+      <tr><td>Containers / fill</td><td>${b.container_plan.containers??'—'} / ${b.container_plan.fill_rate==null?'—':(b.container_plan.fill_rate*100).toFixed(1)+'%'}</td>
         <td>${s.container_plan.containers??'—'} / ${s.container_plan.fill_rate==null?'—':(s.container_plan.fill_rate*100).toFixed(1)+'%'}</td></tr>
-      <tr><td>情景缺貨率（N=${r.risk_scenario.n}，seed ${r.risk_scenario.seed}）</td><td>${r.risk_baseline.rate==null?'不可估計':r.risk_baseline.rate+'%'}</td><td>${r.risk_scenario.rate==null?'不可估計':r.risk_scenario.rate+'%'}</td></tr>
+      <tr><td>Scenario stockout rate (N=${r.risk_scenario.n}, seed ${r.risk_scenario.seed})</td><td>${r.risk_baseline.rate==null?'not estimable':r.risk_baseline.rate+'%'}</td><td>${r.risk_scenario.rate==null?'not estimable':r.risk_scenario.rate+'%'}</td></tr>
       </tbody></table>
-      <div class="muted" style="margin-top:4px">情景警報：${(s.alerts||[]).map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}">${esc(a.code)}</span>`).join(' ')||'無'} ${r.affected_group.length?'· 影響共享供應商組：'+esc(r.affected_group.join(', ')):''}</div>
+      <div class="muted" style="margin-top:4px">Scenario alerts: ${(s.alerts||[]).map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}" data-tip="${alertTip(a.code, a.message)}">${esc(a.code)}</span>`).join(' ')||'none'} ${r.affected_group.length?'· shared supplier group affected: '+esc(r.affected_group.join(', ')):''}</div>
       <div class="muted">${esc(r.note||'')}</div>`;
   }catch(e){showErr(e);}
 }
 
 async function approve(status){
-  try{clearMsg(); if(!STATE.runId) throw new Error('請先重算計劃');
+  try{clearMsg(); if(!STATE.runId) throw new Error('Calculate the plan first (Recalculate plan).');
     const body={status, reason:$('a-reason').value, actor:$('a-actor').value||'planner'};
     if(status==='Approved'){ const v=$('a-cases').value; if(v!=='') body.approved_cases=Number(v); }
     const r = await api(`/api/plans/${encodeURIComponent(STATE.runId)}/skus/${encodeURIComponent(STATE.sku)}/approval`,{method:'POST',body:JSON.stringify(body)});
-    showOk(`已記錄 ${r.sku} → ${r.status}${r.affected&&r.affected.length?'；共享貨櫃組需覆核：'+r.affected.join(', '):''}`);
+    showOk(`Recorded ${r.sku} → ${r.status}${r.affected&&r.affected.length?'; shared container group needs review: '+r.affected.join(', '):''}`);
     await loadSkus(); await openSku(STATE.sku);
   }catch(e){showErr(e);}
 }
 
 function exportCsv(kind){
-  if(!STATE.runId){showErr(new Error('尚未有計劃輪次'));return;}
+  if(!STATE.runId){showErr(new Error('There is no plan run yet.'));return;}
   window.open(`/api/plans/${encodeURIComponent(STATE.runId)}/export?kind=${kind}`,'_blank');
 }
 
 /* ---------------- evaluation ---------------- */
+async function loadDatasets(){
+  try{
+    const r=await api('/api/evaluations/datasets');
+    const sel=$('ev-dataset'); const cur=sel.value;
+    sel.innerHTML=(r.datasets||[]).map(d=>`<option value="${esc(d.id)}">${esc(d.label)} — ${num(d.rows)} rows, ${num(d.skus)} SKUs, weeks ${d.week_min??'—'}–${d.week_max??'—'}</option>`).join('');
+    if(cur && [...sel.options].some(o=>o.value===cur)) sel.value=cur;
+    $('ev-dataset-info').textContent=(r.datasets&&r.datasets.length)?'': 'No data imported yet — import a source in Data & Settings first.';
+  }catch(e){showErr(e);}
+}
+function clearEvalPreview(){ $('ev-preview').innerHTML=''; STATE.evalPreview=null; }
+
+function drawWeeklyChart(el, weekly){
+  if(!weekly.length){ el.innerHTML='<p class="muted">No weekly data to chart.</p>'; return; }
+  const maxV=Math.max(1, ...weekly.map(r=>Math.max(r.sales||0, r.forecast||0)));
+  const W=680,H=200,padL=44,padB=28,padT=12,padR=12;
+  const xs=w=>padL+((w-1)/51)*(W-padL-padR);
+  const ys=v=>H-padB-(v/maxV)*(H-padB-padT);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border:1px solid var(--line);border-radius:6px">`;
+  for(let i=0;i<=4;i++){ const v=maxV*i/4, y=ys(v);
+    svg+=`<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#e7ecf3"/><text x="${padL-6}" y="${y+3}" font-size="9" text-anchor="end" fill="#5c6675">${num(v,0)}</text>`; }
+  const line=(key,color)=>{
+    const pts=weekly.filter(r=>r[key]!=null).map(r=>`${xs(r.week).toFixed(1)},${ys(r[key]).toFixed(1)}`).join(' ');
+    return pts?`<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.8"/>`:'';
+  };
+  svg+=line('forecast','#9a5b00')+line('sales','#0b5fff');
+  [1,13,26,39,52].forEach(w=>{ svg+=`<text x="${xs(w)}" y="${H-10}" font-size="9" text-anchor="middle" fill="#5c6675">W${w}</text>`; });
+  svg+=`</svg>`;
+  el.innerHTML=svg;
+}
+
+async function previewDataset(){
+  try{clearMsg();
+    const dataset=$('ev-dataset').value||'all'; const sku=cleanPath($('ev-sku').value);
+    $('ev-sku').value=sku;
+    const p=await api('/api/evaluations/dataset-preview',{method:'POST',body:JSON.stringify({dataset,sku})});
+    STATE.evalPreview=p;
+    const k=p.kinds||{};
+    $('ev-preview').innerHTML=`<div class="kv">
+        <div><div class="k">Rows ${q('src_sales_rows')}</div><div class="v">${num(p.rows)}</div></div>
+        <div><div class="k">SKUs ${q('src_items')}</div><div class="v">${num(p.skus)}</div></div>
+        <div><div class="k">Weeks ${q('src_weeks')}</div><div class="v">${p.weeks} (${p.week_min}–${p.week_max})</div></div>
+        <div><div class="k">Normal / Promotion ${q('src_kinds')}</div><div class="v">${num(k.Normal||0)} / ${num(k.Promotion||0)}</div></div>
+      </div>
+      ${p.skus>1 && !sku ? `<div class="muted" style="margin-top:6px">SKUs in this dataset (first ${p.sku_list.length} of ${p.sku_count}): <span class="mono">${p.sku_list.map(esc).join(', ')}</span> — type one above to preview or evaluate a single SKU.</div>`:''}
+      <h3>Total weekly sales vs forecast (units${p.skus>1&&!sku?', summed over all SKUs in this dataset':''})</h3>
+      <div class="legend"><span><i style="background:#0b5fff"></i>Sales (actual)</span><span><i style="background:#9a5b00"></i>Forecast column in the file</span></div>
+      <div id="ev-preview-chart"></div>
+      <h3>Sample rows (first 12, sorted by SKU then week)</h3>
+      <div class="table-wrap" style="max-height:260px"><table><thead><tr><th>SKU</th><th>Week</th><th>Kind</th><th>Forecast qty</th><th>Sales qty</th><th>ASP</th><th>POG stores</th></tr></thead><tbody>
+        ${p.sample.map(r=>`<tr><td>${esc(r.sku)}</td><td>${r.week}</td><td>${esc(r.kind)}</td><td>${num(r.forecast_qty,1)}</td><td>${num(r.sales_qty,1)}</td><td>${r.asp==null?'':num(r.asp,2)}</td><td>${r.pog==null?'':num(r.pog)}</td></tr>`).join('')}
+      </tbody></table></div>`;
+    drawWeeklyChart($('ev-preview-chart'), p.weekly||[]);
+  }catch(e){ $('ev-preview').innerHTML=''; showErr(e); }
+}
+
+function drawEvalChart(r){
+  const models=r.walk_forward.models||{};
+  const keys=['ma4','pns','lightgbm'].filter(k=>models[k]);
+  const colors={ma4:'#0b5fff', pns:'#9a5b00', lightgbm:'#0f7b45'};
+  const labels={ma4:'MA4', pns:'PnS forecast', lightgbm:'LightGBM'};
+  const folds=r.walk_forward.folds||[];
+  const groups=folds.map((f,i)=>({label:'T='+f.train_end, values: keys.map(k=>(models[k].folds[i]||{}).metrics||{})}));
+  groups.push({label:'Pooled', values: keys.map(k=>models[k].pooled||{})});
+  const vals=[]; groups.forEach(g=>g.values.forEach(m=>{ if(m.wape!=null) vals.push(m.wape); }));
+  const maxV=Math.max(1, ...vals)*1.15;
+  const W=680,H=220,padL=40,padB=34,padT=14,padR=10;
+  const gw=(W-padL-padR)/groups.length;
+  const bw=Math.min(24, (gw-8)/keys.length);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border:1px solid var(--line);border-radius:6px">`;
+  for(let i=0;i<=4;i++){ const v=maxV*i/4, y=H-padB-(v/maxV)*(H-padB-padT);
+    svg+=`<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#e7ecf3"/><text x="${padL-6}" y="${y+3}" font-size="9" text-anchor="end" fill="#5c6675">${v.toFixed(0)}%</text>`; }
+  groups.forEach((g,gi)=>{
+    const x0=padL+gi*gw+(gw-bw*keys.length)/2;
+    g.values.forEach((m,ki)=>{
+      const v=m.wape; if(v==null) return;
+      const h=(v/maxV)*(H-padB-padT), x=x0+ki*bw, y=H-padB-h;
+      svg+=`<rect x="${x}" y="${y}" width="${Math.max(2,bw-2)}" height="${Math.max(1,h)}" fill="${colors[keys[ki]]}" opacity=".85"><title>${labels[keys[ki]]} · ${g.label}: WAPE ${v.toFixed(2)}%</title></rect>`;
+    });
+    svg+=`<text x="${padL+gi*gw+gw/2}" y="${H-padB+14}" font-size="10" text-anchor="middle" fill="#5c6675">${g.label}</text>`;
+  });
+  svg+=`<line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#9aa5b5"/></svg>`;
+  $('eval-chart').innerHTML=svg;
+  $('eval-legend').innerHTML=keys.map(k=>`<span><i style="background:${colors[k]}"></i>${labels[k]}</span>`).join('')+'<span class="muted">WAPE % — lower is better. Hover a bar for its exact value.</span>';
+}
+
 async function loadEval(){
-  try{clearMsg(); const r = await api('/api/evaluations/forecast');
-    const names={ma4:'MA4 四週均值（基線／活動）', pns:'PnS 現行預測（benchmark）', lightgbm:'LightGBM（候選）'};
+  try{clearMsg();
+    if(!$('ev-dataset').options.length) await loadDatasets();
+    if(!$('ev-dataset').options.length){ $('eval-scope').textContent='No data imported yet.'; $('eval-models').innerHTML=''; $('eval-chart').innerHTML=''; $('eval-legend').innerHTML=''; $('eval-band').textContent=''; $('eval-folds').innerHTML=''; return; }
+    const dataset=$('ev-dataset').value||'all'; const sku=cleanPath($('ev-sku').value);
+    $('ev-sku').value=sku;
+    const r = await api(`/api/evaluations/forecast?dataset=${encodeURIComponent(dataset)}&sku=${encodeURIComponent(sku)}`);
+    const ds=r.dataset||{};
+    $('eval-scope').innerHTML=`Scored on <b>${esc(ds.label||dataset)}</b>${ds.sku?` · SKU <b>${esc(ds.sku)}</b>`:''} · ${num(ds.skus)} SKU(s) · weeks ${ds.week_min??'—'}–${ds.week_max??'—'} · ${num(ds.rows)} SKU-week rows · band b=${r.band} · watermark ${esc((r.watermark||'').slice(0,12))}…`;
+    const names={ma4:'MA4 (4-week trailing mean) — baseline / active', pns:'PnS current forecast (benchmark, not truth)', lightgbm:'LightGBM (candidate)'};
+    const models=r.walk_forward.models||{};
+    const hasRows = (models.ma4 && models.ma4.pooled && models.ma4.pooled.n) || (models.pns && models.pns.pooled && models.pns.pooled.n);
+    if(!hasRows){
+      $('eval-models').innerHTML='<p class="muted">Not enough history for a walk-forward test on this dataset. Each fold needs 4 held-out weeks after at least week 4; with fewer than 8 weeks of data there are no folds. Try another dataset or leave the SKU filter blank.</p>';
+      $('eval-chart').innerHTML=''; $('eval-legend').innerHTML=''; $('eval-band').textContent=''; $('eval-folds').innerHTML=''; return;
+    }
     let rows='';
     for(const key of ['ma4','pns','lightgbm']){
-      const m=r.walk_forward.models[key];
-      if(!m){ rows+=`<tr><td>${names[key]}</td><td colspan="5" class="muted">候選不可用（未安裝 lightgbm 或資料不足），不會偷偷回退</td></tr>`; continue; }
-      const p=m.pooled; rows+=`<tr><td>${names[key]}</td><td>${p.n}</td><td>${p.wape==null?'不可計算':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'不可計算':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;
+      const m=models[key];
+      if(!m){ rows+=`<tr><td>${names[key]}</td><td colspan="5" class="muted">Candidate unavailable (lightgbm not installed or not enough data); it is never silently substituted</td></tr>`; continue; }
+      const p=m.pooled; rows+=`<tr><td>${names[key]}</td><td>${p.n}</td><td>${p.wape==null?'not computable':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'not computable':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;
     }
-    $('eval-models').innerHTML=`<table><thead><tr><th>模型</th><th>N</th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Band coverage @b=${r.band}</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="muted">fold 切分：${r.walk_forward.folds.map(f=>'T='+f.train_end+'→'+f.validation.join('-')).join('，')}</div>`;
+    $('eval-models').innerHTML=`<table><thead><tr><th>Model <span class="q" data-tipkey="model"></span></th><th>N <span class="q" data-tipkey="n_pairs"></span></th><th>WAPE <span class="q" data-tipkey="wape"></span></th><th>Bias <span class="q" data-tipkey="bias"></span></th><th>MAE <span class="q" data-tipkey="mae"></span></th><th>Band coverage @b=${r.band} <span class="q" data-tipkey="coverage"></span></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="muted">Fold split: ${(r.walk_forward.folds||[]).map(f=>'T='+f.train_end+'→'+f.validation.join('-')).join(', ')}</div>`;
+    initTips();
+    drawEvalChart(r);
     const c=r.calibration;
     $('eval-band').innerHTML = c.status==='estimated'
-      ? `以 walk-forward PnS 誤差樣本 N=${c.n} 校準：95% 目標所需 b ≈ <b>${c.suggested_band}</b>；目前 b=${r.band} 的實際覆蓋率 ${c.coverage_at_current}%。「95%」只是目標標籤，不是信賴區間。`
-      : `樣本不足（N=${c.n}），band 只能作計劃員設定值；不提供校準建議。`;
+      ? `Calibrated on walk-forward PnS error samples N=${c.n}: a 95% target needs b ≈ <b>${c.suggested_band}</b>; actual coverage at the current b=${r.band} is ${c.coverage_at_current}%. "95%" is a target label, not a confidence interval.`
+      : `Not enough samples (N=${c.n}): the band stays a planner setting; no calibration advice is given.`;
     let folds='';
     for(const key of ['ma4','pns','lightgbm']){
-      const m=r.walk_forward.models[key]; if(!m) continue;
+      const m=models[key]; if(!m) continue;
       m.folds.forEach((f,i)=>{const p=f.metrics; folds+=`<tr><td>${i+1}</td><td>${f.train_end}</td><td>${f.validation.join('–')}</td><td>${key}</td><td>${p.n}</td><td>${p.wape==null?'—':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'—':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;});
     }
-    $('eval-folds').innerHTML=folds||'<tr><td colspan="9" class="muted">無 held-out 資料</td></tr>';
+    $('eval-folds').innerHTML=folds||'<tr><td colspan="9" class="muted">No held-out data</td></tr>';
   }catch(e){showErr(e);}
 }
 
 function fillPolicyForm(p){
-  $('p-band').value=p.band; $('p-wd').value=p.weights.demand; $('p-wm').value=p.weights.minimum; $('p-wf').value=p.weights.fill;
-  $('p-hold').value=p.rates.holding_per_unit_week??''; $('p-short').value=p.rates.shortage_per_unit_week??'';
-  $('p-scen').value=p.scenario_count; $('p-seed').value=p.scenario_seed;
+  p = p || {};
+  const w = (p.weights && typeof p.weights==='object') ? p.weights : {};
+  const rt = (p.rates && typeof p.rates==='object') ? p.rates : {};
+  $('p-band').value = p.band==null?'':p.band;
+  $('p-wd').value = w.demand==null?'':w.demand;
+  $('p-wm').value = w.minimum==null?'':w.minimum;
+  $('p-wf').value = w.fill==null?'':w.fill;
+  $('p-hold').value = rt.holding_per_unit_week==null?'':rt.holding_per_unit_week;
+  $('p-short').value = rt.shortage_per_unit_week==null?'':rt.shortage_per_unit_week;
+  $('p-scen').value = p.scenario_count==null?'':p.scenario_count;
+  $('p-seed').value = p.scenario_seed==null?'':p.scenario_seed;
 }
 async function loadPolicies(){
   try{const r=await api('/api/evaluations/policies'); const act=r.active;
-    const activeP=r.policies.find(p=>p.version===act); if(activeP) fillPolicyForm(activeP.params);
-    $('policy-list').innerHTML=`<table><thead><tr><th>版本</th><th>名稱</th><th>狀態</th><th>band</th><th>weights</th><th>scenario</th><th>建立</th><th>動作</th></tr></thead><tbody>`+
-      r.policies.map(p=>{const pr=p.params; return `<tr><td><b>${esc(p.version)}</b></td><td>${esc(p.name)}</td>
+    const activeP=(r.policies||[]).find(p=>p.version===act); if(activeP) fillPolicyForm(activeP.params);
+    $('policy-list').innerHTML=`<table><thead><tr><th>Version</th><th>Name</th><th>Status <span class="q" data-tipkey="policy_status"></span></th><th>band <span class="q" data-tipkey="band"></span></th><th>weights <span class="q" data-tipkey="policy_weights"></span></th><th>scenario <span class="q" data-tipkey="policy_scenario"></span></th><th>Created</th><th>Action</th></tr></thead><tbody>`+
+      (r.policies||[]).map(p=>{const pr=p.params||{}; const w=pr.weights||{}; return `<tr><td><b>${esc(p.version)}</b></td><td>${esc(p.name)}</td>
         <td><span class="pill ${p.status==='active'?'Approved':p.status==='candidate'?'Pending':'Rejected'}">${esc(p.status)}</span></td>
-        <td>${pr.band}</td><td>D${pr.weights.demand}/M${pr.weights.minimum}/F${pr.weights.fill}</td><td>N=${pr.scenario_count}, seed ${pr.scenario_seed}</td>
+        <td>${pr.band??'—'}</td><td>D${w.demand??'—'}/M${w.minimum??'—'}/F${w.fill??'—'}</td><td>N=${pr.scenario_count??'—'}, seed ${pr.scenario_seed??'—'}</td>
         <td class="muted">${esc(p.created_by||'')} ${esc(p.created_at||'')}</td>
-        <td>${p.status!=='active'?`<button class="btn secondary" onclick="publishPolicy('${esc(p.version)}')">發布為活動</button>`:''}</td></tr>`;}).join('')+`</tbody></table>`;
+        <td>${p.status!=='active'?`<button class="btn secondary" onclick="publishPolicy('${esc(p.version)}')">Publish as active</button>`:''}</td></tr>`;}).join('')+`</tbody></table>`;
+    initTips();
   }catch(e){showErr(e);}
 }
 async function createPolicy(){
   try{clearMsg();
+    const sp = (STATE.status && STATE.status.policy && STATE.status.policy.params) || {};
+    const activeRates = sp.rates || {};
     const params={band:Number($('p-band').value), weights:{demand:Number($('p-wd').value),minimum:Number($('p-wm').value),fill:Number($('p-wf').value)},
-      rates:Object.assign({}, (STATE.status&&STATE.status.policy?STATE.status.policy.params.rates:{}), {
+      rates:Object.assign({}, activeRates, {
         holding_per_unit_week:$('p-hold').value===''?null:Number($('p-hold').value),
         shortage_per_unit_week:$('p-short').value===''?null:Number($('p-short').value)}),
       scenario_count:Number($('p-scen').value), scenario_seed:Number($('p-seed').value),
       name:$('p-name').value||undefined, note:$('p-note').value||''};
     const r=await api('/api/evaluations/policies',{method:'POST',body:JSON.stringify({params,actor:'model_owner',note:$('p-note').value||''})});
-    showOk(`已儲存候選政策 ${r.version}（未發布，不影響計劃）`); await loadPolicies();
+    showOk(`Saved candidate policy ${r.version} (not published; the plan is unchanged)`); await loadPolicies();
   }catch(e){showErr(e);}
 }
 async function publishPolicy(v){
-  try{clearMsg(); if(!confirm('發布 '+v+' 為活動政策？現有計劃需重算。')) return;
+  try{clearMsg(); if(!confirm('Publish '+v+' as the active policy? Existing plans must be recalculated.')) return;
     await api(`/api/evaluations/policies/${encodeURIComponent(v)}/publish`,{method:'POST',body:JSON.stringify({actor:'model_owner'})});
-    showOk('已發布 '+v); await loadPolicies(); await loadStatus();
+    showOk('Published '+v); await loadPolicies(); await loadStatus();
   }catch(e){showErr(e);}
 }
 
 /* ---------------- data ---------------- */
+function renderSourceDirs(dirs){
+  $('srcdir-list').innerHTML=(dirs||[]).map(d=>`<tr><td class="mono">${esc(d)}</td>
+    <td><button class="btn ghost" data-dir="${esc(d)}" onclick="removeSourceDir(this.dataset.dir)">Remove</button></td></tr>`).join('')
+    ||'<tr><td colspan="2" class="muted">No folders configured</td></tr>';
+}
+async function loadSourceDirs(){
+  try{const r=await api('/api/settings/sources'); renderSourceDirs(r.source_dirs);}catch(e){showErr(e);}
+}
+async function addSourceDir(){
+  try{clearMsg(); const path=cleanPath($('srcdir-input').value); $('srcdir-input').value=path;
+    if(!path) throw new Error('Enter a folder path to allow.');
+    const r=await api('/api/settings/sources',{method:'POST',body:JSON.stringify({path})});
+    $('srcdir-input').value=''; renderSourceDirs(r.source_dirs); showOk('Allowed folder added.');
+  }catch(e){showErr(e);}
+}
+async function removeSourceDir(path){
+  try{clearMsg();
+    const r=await api('/api/settings/sources',{method:'DELETE',body:JSON.stringify({path})});
+    renderSourceDirs(r.source_dirs); showOk('Folder removed.');
+  }catch(e){showErr(e);}
+}
+
 async function previewSource(){
-  try{clearMsg(); const path=$('src-path').value.trim(); if(!path) throw new Error('請輸入路徑');
+  const btn=$('src-preview-btn');
+  try{clearMsg(); const path=cleanPath($('src-path').value); $('src-path').value=path;
+    if(!path) throw new Error('Enter the full path of a .csv or .xlsx file first.');
+    STATE.preview=null; $('src-preview').innerHTML=''; $('src-blocks').innerHTML='';
+    btn.disabled=true; $('src-progress').textContent='Reading the workbook and checking quality… a large file can take ~15 seconds.';
     const pv = await api('/api/sources/preview',{method:'POST',body:JSON.stringify({path})});
     STATE.preview = pv;
     const s=pv.sales, m=pv.master;
     $('src-preview').innerHTML=`<div class="kv">
-      <div><div class="k">銷售列</div><div class="v">${num(s.rows)}</div></div>
-      <div><div class="k">商品數</div><div class="v">${num(s.items)}</div></div>
-      <div><div class="k">週數</div><div class="v">${s.weeks}（${s.week_min}–${s.week_max}）</div></div>
-      <div><div class="k">Normal / Promotion</div><div class="v">${s.kinds.Normal||0} / ${s.kinds.Promotion||0}</div></div>
-      <div><div class="k">主檔列 / 供應商</div><div class="v">${num(m.rows)} / ${m.suppliers}</div></div>
-      <div><div class="k">MOQ 商品 / 不在主檔</div><div class="v">${pv.moq.items} / ${pv.moq.not_in_master}</div></div>
-      <div><div class="k">品質問題</div><div class="v">${pv.issue_count}</div></div>
-      <div><div class="k">SHA256</div><div class="v small">${esc(pv.sha256.slice(0,12))}…</div></div></div>
-      <div class="muted" style="margin-top:6px">工作表：${pv.sheets.map(x=>esc(x.name)+' ('+x.rows+' 列)').join('、')}${pv.issue_count?' · 品質問題（前 20）：'+pv.issues.slice(0,20).map(i=>`<span class="tag">${esc(i.code)}</span>`).join(''):''}</div>`;
-    const kinds=[['max_cases_per_container','每櫃箱數上限'],['pallet_layer','每托／每層箱數'],['pallet_container','每托箱數＋每櫃托位'],['weight_limit','每箱重量＋每櫃重量上限'],['cbm_limit','每箱 CBM＋每櫃 CBM 上限＋MOQ'],['brand_mix_moq','品牌合併 MOQ／MOV／WAC'],['unclassified','未分類（不套用）']];
-    $('src-blocks').innerHTML = pv.moq.blocks.length ? `<h3>MOQ 子表分類（未確認的不會套用）</h3><div class="table-wrap"><table>
-      <thead><tr><th>區塊</th><th>工作表 / 列</th><th>列數</th><th>供應商</th><th>表頭</th><th>建議類型</th><th>指定類型</th><th>範圍</th></tr></thead><tbody>`+
-      pv.moq.blocks.map(b=>`<tr><td><b>${esc(b.block_id)}</b>（${esc(b.section)}）</td><td>${esc(b.sheet)} r${b.header_row}–${b.end_row}</td><td>${b.rows}</td><td>${esc(b.supplier)}</td>
+      <div><div class="k">Sales rows ${q('src_sales_rows')}</div><div class="v">${num(s.rows)}</div></div>
+      <div><div class="k">Items ${q('src_items')}</div><div class="v">${num(s.items)}</div></div>
+      <div><div class="k">Weeks ${q('src_weeks')}</div><div class="v">${s.weeks} (${s.week_min}–${s.week_max})</div></div>
+      <div><div class="k">Normal / Promotion ${q('src_kinds')}</div><div class="v">${s.kinds.Normal||0} / ${s.kinds.Promotion||0}</div></div>
+      <div><div class="k">Master rows / suppliers ${q('src_master')}</div><div class="v">${num(m.rows)} / ${m.suppliers}</div></div>
+      <div><div class="k">MOQ items / not in master ${q('src_moq')}</div><div class="v">${pv.moq.items} / ${pv.moq.not_in_master}</div></div>
+      <div><div class="k">Quality issues ${q('src_issues')}</div><div class="v">${pv.issue_count}</div></div>
+      <div><div class="k">SHA256 ${q('sha')}</div><div class="v small">${esc(pv.sha256.slice(0,12))}…</div></div></div>
+      <div class="muted" style="margin-top:6px">Sheets: ${pv.sheets.map(x=>esc(x.name)+' ('+x.rows+' rows)').join(', ')}${pv.issue_count?' · Quality issues (first 20): '+pv.issues.slice(0,20).map(i=>`<span class="tag">${esc(i.code)}</span>`).join(''):''}</div>`;
+    const kinds=[['max_cases_per_container','Max cases per container'],['pallet_layer','Cases per pallet layer'],['pallet_container','Cases per pallet + pallets per container'],['weight_limit','Weight per case + container weight limit'],['cbm_limit','CBM per case + container CBM limit + MOQ'],['brand_mix_moq','Brand-level MOQ / MOV / WAC'],['unclassified','Unclassified (not applied)']];
+    const scopes=[['supplier','Supplier'],['supplier_coo','Supplier + COO'],['brand','Brand'],['sku','SKU']];
+    $('src-blocks').innerHTML = pv.moq.blocks.length ? `<h3>MOQ blocks — check the suggested rule type (unconfirmed blocks are never applied)</h3><div class="table-wrap"><table>
+      <thead><tr><th>Block <span class="q" data-tipkey="block"></span></th><th>Sheet / rows</th><th>Rows</th><th>Supplier</th><th>Headers</th><th>Suggested type <span class="q" data-tipkey="block_kind"></span></th><th>Assign type <span class="q" data-tipkey="block_kind"></span></th><th>Scope <span class="q" data-tipkey="block_scope"></span></th></tr></thead><tbody>`+
+      pv.moq.blocks.map(b=>`<tr><td><b>${esc(b.block_id)}</b> (${esc(b.section)})</td><td>${esc(b.sheet)} r${b.header_row}–${b.end_row}</td><td>${b.rows}</td><td>${esc(b.supplier)}</td>
         <td class="muted small">${esc((b.headers||[]).join(' | ').slice(0,140))}</td><td>${esc(b.suggested_kind)}</td>
         <td><select id="kind-${esc(b.block_id)}">${kinds.map(([v,t])=>`<option value="${v}" ${v===b.suggested_kind?'selected':''}>${t}</option>`).join('')}</select></td>
-        <td><select id="scope-${esc(b.block_id)}">${['supplier','supplier_coo','brand','sku'].map(v=>`<option ${v===b.scope_type?'selected':''}>${v}</option>`).join('')}</select></td></tr>`).join('')+
-      `</tbody></table></div><div class="row" style="margin-top:8px"><button class="btn" onclick="commitSource()">確認分類並匯入</button><button class="btn secondary" onclick="commitSource(true)">全部保留未分類（僅匯入資料）</button></div>` : '';
-  }catch(e){showErr(e);}
+        <td><select id="scope-${esc(b.block_id)}">${scopes.map(([v,t])=>`<option value="${v}" ${v===b.scope_type?'selected':''}>${t}</option>`).join('')}</select></td></tr>`).join('')+
+      `</tbody></table></div><div class="row" style="margin-top:8px"><button class="btn" onclick="commitSource()">Import with these classifications</button><button class="btn secondary" onclick="commitSource(true)">Import data only (keep every MOQ block unclassified)</button></div>` : '<p class="muted">No MOQ blocks found in this file — you can still import the sales and master data.</p><div class="row"><button class="btn" onclick="commitSource(true)">Import data</button></div>';
+    initTips();
+  }catch(e){showErr(e);} finally { btn.disabled=false; $('src-progress').textContent=''; }
 }
 
 async function commitSource(unclassified){
-  try{clearMsg(); const pv=STATE.preview; if(!pv) throw new Error('請先預覽');
+  try{clearMsg(); const pv=STATE.preview; if(!pv) throw new Error('Preview the file first.');
     const assignments={};
     if(!unclassified){ pv.moq.blocks.forEach(b=>{const k=$('kind-'+b.block_id).value; const s=$('scope-'+b.block_id).value; if(k!=='unclassified') assignments[b.block_id]={kind:k,scope_type:s};}); }
     const r=await api('/api/sources/commit',{method:'POST',body:JSON.stringify({path:pv.path,assignments,actor:'data_admin'})});
-    showOk(`匯入完成：新增銷售 ${r.sales_added} 列、主檔 ${r.master_added} 列、規則 ${r.rules_added} 條${r.idempotent_repeat?'（重複檔案，未重複追加）':''}`);
+    showOk(`Import complete: ${r.sales_added} sales rows, ${r.master_added} master rows, ${r.rules_added} rules added${r.idempotent_repeat?' (same file again — nothing appended twice)':''}. Now open the Plan tab and click Recalculate plan.`);
     await loadStatus();
-    if(r.issue_count) $('src-preview').insertAdjacentHTML('beforeend',`<div class="muted" style="margin-top:6px">品質問題 ${r.issue_count} 筆：${r.issues.slice(0,15).map(i=>`<span class="tag">${esc(i.code)}</span>`).join('')}</div>`);
+    if(r.issue_count) $('src-preview').insertAdjacentHTML('beforeend',`<div class="muted" style="margin-top:6px">Quality issues: ${r.issue_count} — ${r.issues.slice(0,15).map(i=>`<span class="tag">${esc(i.code)}</span>`).join('')}</div>`);
   }catch(e){showErr(e);}
 }
 
 async function loadBackups(){
   try{const r=await api('/api/backups');
     $('bk-list').innerHTML=(r.backups||[]).slice().reverse().map(b=>`<tr><td>${esc(b.backup_id)}</td><td>${esc(b.created_at)}</td><td>${esc(b.note)}</td><td>${Object.keys(b.files||{}).length}</td>
-      <td><button class="btn ghost" onclick="verifyBackup('${esc(b.backup_id)}')">驗證</button> <button class="btn danger" onclick="restoreBackup('${esc(b.backup_id)}')">恢復</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">尚無備份</td></tr>';
+      <td><button class="btn ghost" onclick="verifyBackup('${esc(b.backup_id)}')">Verify</button> <button class="btn danger" onclick="restoreBackup('${esc(b.backup_id)}')">Restore</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No backups yet</td></tr>';
   }catch(e){showErr(e);}
 }
 async function createBackup(){
-  try{clearMsg(); const r=await api('/api/backups',{method:'POST',body:JSON.stringify({note:$('bk-note').value||''})}); showOk('已建立備份 '+r.backup_id); await loadBackups();}catch(e){showErr(e);}
+  try{clearMsg(); const r=await api('/api/backups',{method:'POST',body:JSON.stringify({note:$('bk-note').value||''})}); showOk('Backup created: '+r.backup_id); await loadBackups();}catch(e){showErr(e);}
 }
 async function verifyBackup(id){
-  try{const r=await api(`/api/backups/${encodeURIComponent(id)}/verify`,{method:'POST',body:'{}'}); showOk(r.ok?`備份 ${id} 驗證通過（${r.files} 個檔案）`:`備份 ${id} 驗證失敗：`+JSON.stringify(r.problems));}catch(e){showErr(e);}
+  try{const r=await api(`/api/backups/${encodeURIComponent(id)}/verify`,{method:'POST',body:'{}'}); showOk(r.ok?`Backup ${id} verified (${r.files} files)`:`Backup ${id} failed verification: `+JSON.stringify(r.problems));}catch(e){showErr(e);}
 }
 async function restoreBackup(id){
-  try{clearMsg(); if(!confirm('恢復備份 '+id+' 將替換目前資料（會先自動備份目前狀態）。確定繼續？')) return;
+  try{clearMsg(); if(!confirm('Restore backup '+id+'? This replaces the current data (the current state is backed up first). Continue?')) return;
     const r=await api(`/api/backups/${encodeURIComponent(id)}/restore`,{method:'POST',body:JSON.stringify({confirm:true})});
-    showOk('已恢復至 '+id+'，水位 '+r.watermark); await loadStatus(); await loadBackups(); await loadSkus();
+    showOk('Restored to '+id+', watermark '+r.watermark); await loadStatus(); await loadBackups(); await loadSkus();
   }catch(e){showErr(e);}
 }
 
 /* boot */
-loadStatus().then(()=>{ if(STATE.status && STATE.status.counts.skus) loadSkus(); });
+initTips();
+if(checkOrigin()){
+  loadStatus().then(()=>{ if(STATE.status && STATE.status.counts.skus) loadSkus(); });
+}
 </script>
 </body>
 </html>

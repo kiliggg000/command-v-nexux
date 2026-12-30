@@ -111,6 +111,10 @@ def validate_policy_params(params: dict) -> dict:
     if not isinstance(params, dict):
         raise ContractError("POLICY_INVALID", "policy params must be an object", "params")
     merged = {**DEFAULT_POLICY_PARAMS, **params}
+    # nested groups are merged key-by-key so an older/partial policy keeps default keys it did not mention
+    for group in ("weights", "rates"):
+        if isinstance(params.get(group), dict):
+            merged[group] = {**DEFAULT_POLICY_PARAMS[group], **params[group]}
     b = merged.get("band")
     if not isinstance(b, (int, float)) or not (0 <= b < 1):
         raise ContractError("POLICY_INVALID", "band must be in [0, 1)", "band")
