@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command+V · 採購規劃工作台</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c2330;--muted:#5c6675;--line:#dde2ea;--accent:#0b5fff;--accent-soft:#e8f0ff;
+--ok:#0f7b45;--ok-bg:#e6f5ec;--warn:#9a5b00;--warn-bg:#fff4e0;--bad:#b42318;--bad-bg:#fdecea;--info:#0b5fff;}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#101828;color:#fff;padding:10px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.2px}
+header .badges{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.badge{background:#243044;border:1px solid #3a4a63;border-radius:999px;padding:2px 10px;font-size:12px;color:#cfd8e6}
+.badge b{color:#fff;font-weight:600}
+nav{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 20px}
+nav button{border:0;background:none;padding:12px 16px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent}
+nav button.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+main{padding:18px 20px;max-width:1500px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.tile .k{font-size:12px;color:var(--muted)}.tile .v{font-size:22px;font-weight:600;margin-top:2px}
+.tile.warn .v{color:var(--warn)}.tile.bad .v{color:var(--bad)}.tile.ok .v{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.card h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);min-width:110px}
+input[type=number]{width:120px}
+button.btn{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.btn.secondary{background:#fff;color:var(--accent)}
+button.btn.ok{background:var(--ok);border-color:var(--ok)}
+button.btn.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+button.btn.ghost{background:#fff;color:var(--muted);border-color:var(--line)}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px;background:#fafbfc;position:sticky;top:0}
+tr.clickable{cursor:pointer}tr.clickable:hover{background:var(--accent-soft)}
+.table-wrap{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+.pill.Pending{background:var(--warn-bg);color:var(--warn)}
+.pill.Approved{background:var(--ok-bg);color:var(--ok)}
+.pill.Rejected{background:var(--bad-bg);color:var(--bad)}
+.pill.Needs.review{background:var(--accent-soft);color:var(--accent)}
+.pill.alert{background:var(--bad-bg);color:var(--bad);margin:1px 2px 1px 0}
+.pill.warnp{background:var(--warn-bg);color:var(--warn);margin:1px 2px 1px 0}
+.muted{color:var(--muted);font-size:12px}
+.grid2{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+@media(max-width:1050px){.grid2{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.kv div{background:#fafbfc;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.kv .k{font-size:11px;color:var(--muted)}.kv .v{font-weight:600;font-size:14px}
+.err{background:var(--bad-bg);color:var(--bad);border:1px solid #f3b7b1;border-radius:6px;padding:8px 10px;margin:8px 0;display:none;white-space:pre-wrap}
+.okmsg{background:var(--ok-bg);color:var(--ok);border:1px solid #b7e0c8;border-radius:6px;padding:8px 10px;margin:8px 0;display:none}
+pre{background:#0f172a;color:#dbe5f5;padding:10px;border-radius:6px;overflow:auto;font-size:12px;max-height:300px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 8px}
+.legend span i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+.small{font-size:12px}
+.bar{height:6px;background:#e7ecf3;border-radius:3px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#eef1f6;color:var(--muted);margin-right:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Command+V · 百佳採購規劃工作台</h1>
+  <div class="badges" id="badges"></div>
+</header>
+<nav>
+  <button data-view="plan" class="active">計劃</button>
+  <button data-view="eval">評估</button>
+  <button data-view="data">數據與設置</button>
+</nav>
+<main>
+  <div class="err" id="err"></div>
+  <div class="okmsg" id="okmsg"></div>
+
+  <!-- ============================ PLAN ============================ -->
+  <section class="view active" id="view-plan">
+    <div id="plan-empty" class="card" style="display:none">
+      <h2>尚未匯入資料</h2>
+      <p class="muted">請到「數據與設置」輸入本機 CSV / Excel 路徑，預覽、分類 MOQ 子表並確認匯入；完成後返回計劃頁。</p>
+      <button class="btn" onclick="switchView('data')">前往數據與設置</button>
+    </div>
+    <div id="plan-main">
+      <div class="tiles" id="plan-tiles"></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <label class="field">搜尋 SKU / 供應商 / 品牌 / COO
+              <input id="q" placeholder="例如 DGEHID 或 supplier" oninput="debounceLoad()">
+            </label>
+            <label class="field">審批狀態
+              <select id="statusFilter" onchange="loadSkus()">
+                <option value="">全部</option><option>Pending</option><option>Approved</option>
+                <option>Rejected</option><option>Needs review</option>
+              </select>
+            </label>
+            <label class="field">只顯示有阻斷警報
+              <select id="blockFilter" onchange="loadSkus()"><option value="">否</option><option value="1">是</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn secondary" onclick="createPlan()">重算計劃</button>
+            <button class="btn secondary" onclick="exportCsv('default')">下載 AI 預設預測 CSV</button>
+            <button class="btn secondary" onclick="exportCsv('final')">下載最終決策 CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>SKU</th><th>供應商</th><th>COO</th><th>品牌</th><th>狀態</th><th>AI 箱數</th><th>批准箱數</th><th>期間需求</th><th>警報</th></tr></thead>
+            <tbody id="sku-body"></tbody>
+          </table>
+        </div>
+        <div class="muted" id="sku-count" style="margin-top:6px"></div>
+      </div>
+
+      <div id="detail" class="card" style="display:none">
+        <div class="row" style="justify-content:space-between">
+          <h2 id="d-title">SKU</h2>
+          <div class="row">
+            <span id="d-status"></span>
+            <button class="btn ghost" onclick="document.getElementById('detail').style.display='none'">收起</button>
+          </div>
+        </div>
+        <div class="muted" id="d-sub"></div>
+        <div id="d-alerts" style="margin:8px 0"></div>
+        <div class="kv" id="d-kv"></div>
+
+        <div class="grid2" style="margin-top:12px">
+          <div>
+            <h3>逐週預測、庫存與需求</h3>
+            <div class="legend">
+              <span><i style="background:#0b5fff"></i>AI 最終採納預測</span>
+              <span><i style="background:#9ec3ff"></i>上限 f⁺</span>
+              <span><i style="background:#0f7b45"></i>期末庫存</span>
+              <span><i style="background:#b42318"></i>流失</span>
+            </div>
+            <div id="d-chart"></div>
+            <h3>規則軌跡（已套用 / 待確認）</h3>
+            <div class="table-wrap" style="max-height:200px">
+              <table><thead><tr><th>類型</th><th>範圍</th><th>值</th><th>單位</th><th>來源</th><th>狀態</th></tr></thead>
+              <tbody id="d-rules"></tbody></table>
+            </div>
+            <h3>每周台帳</h3>
+            <div class="table-wrap" style="max-height:240px">
+              <table><thead><tr><th>週</th><th>期初</th><th>到貨</th><th>需求</th><th>期末</th><th>流失</th></tr></thead>
+              <tbody id="d-ledger"></tbody></table>
+            </div>
+          </div>
+          <div>
+            <h3>預測覆蓋（What-if）</h3>
+            <p class="muted small">只覆蓋此 SKU、此週；AI 原值仍保留，不影響其他 SKU、活動模型或活動政策。覆蓋需填原因。</p>
+            <div class="row">
+              <label class="field">週 <input id="ov-week" type="number" min="1" max="52" value="1"></label>
+              <label class="field">覆蓋值（件） <input id="ov-value" type="number" step="any"></label>
+              <label class="field">原因 <input id="ov-reason" placeholder="必填"></label>
+              <button class="btn secondary" onclick="saveOverride()">儲存覆蓋</button>
+            </div>
+            <h3>每 SKU 設定</h3>
+            <div class="row">
+              <label class="field">覆核週數 R <input id="s-review" type="number" min="1" max="52"></label>
+              <label class="field">安全最低週 S<sub>min</sub> <input id="s-safety" type="number" min="0" max="52"></label>
+              <label class="field">決策週 <input id="s-dweek" type="number" min="1" max="52"></label>
+              <label class="field">庫存 <input id="s-stock" type="number" step="any"></label>
+              <label class="field">預留 <input id="s-reserved" type="number" step="any"></label>
+              <label class="field">WAC <input id="s-wac" type="number" step="any"></label>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <label class="field">修改原因 <input id="s-reason" placeholder="必填"></label>
+              <button class="btn secondary" onclick="saveSettings()">儲存設定</button>
+            </div>
+            <p class="muted small" id="s-src"></p>
+
+            <h3>情景試算（What-if）</h3>
+            <div class="row">
+              <label class="field">需求倍率 <input id="w-mult" type="number" step="0.05" value="1"></label>
+              <label class="field">庫存 <input id="w-stock" type="number" step="any" placeholder="不變"></label>
+              <label class="field">精確箱數 <input id="w-exact" type="number" step="1" placeholder="不變"></label>
+              <button class="btn secondary" onclick="runWhatIf()">比較此 SKU 的情景</button>
+            </div>
+            <div id="w-result" class="small" style="margin-top:8px"></div>
+
+            <h3>逐 SKU 審批</h3>
+            <div class="row">
+              <label class="field">批准箱數 <input id="a-cases" type="number" min="0" step="1"></label>
+              <label class="field">理由 <input id="a-reason" placeholder="偏離 AI 或拒絕時必填"></label>
+              <label class="field">操作者 <input id="a-actor" value="planner"></label>
+            </div>
+            <div class="row" style="margin-top:6px">
+              <button class="btn ok" onclick="approve('Approved')">批准此 SKU</button>
+              <button class="btn danger" onclick="approve('Rejected')">拒絕</button>
+              <button class="btn ghost" onclick="approve('Needs review')">標為需覆核</button>
+            </div>
+            <div id="a-log" class="muted small" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ EVALUATION ============================ -->
+  <section class="view" id="view-eval">
+    <div class="card">
+      <h2>預測模型評估（walk-forward，pooled WAPE / Bias / 覆蓋率）</h2>
+      <p class="muted">同一 held-out SKU-週上比較 MA4、PnS 現行預測與候選模型；候選須先通過防洩漏與 WAPE 門檻才可發布。評估與計劃分開計分。</p>
+      <button class="btn secondary" onclick="loadEval()">重新計算評估</button>
+      <div id="eval-models" style="margin-top:10px"></div>
+      <h3>Band 覆蓋與校準建議</h3>
+      <div id="eval-band" class="muted"></div>
+      <h3>Fold 明細</h3>
+      <div class="table-wrap" style="max-height:260px"><table>
+        <thead><tr><th>Fold</th><th>訓練至</th><th>驗證週</th><th>模型</th><th>N</th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Coverage</th></tr></thead>
+        <tbody id="eval-folds"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>決策政策版本（費率與偏好權重分開）</h2>
+      <p class="muted">權重只用於可行候選排序，不能繞過 MOQ/MOV、OOS、載重、CBM 或尺寸硬限制。費率為有單位的成本；權重為無量綱偏好。</p>
+      <div class="row">
+        <label class="field">band b <input id="p-band" type="number" step="0.01" min="0" max="0.99"></label>
+        <label class="field">需求權重 w<sub>D</sub> <input id="p-wd" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field">最低規則權重 w<sub>M</sub> <input id="p-wm" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field">裝櫃偏好 w<sub>F</sub> <input id="p-wf" type="number" step="0.05" min="0" max="1"></label>
+        <label class="field">持有費率 / 件週 <input id="p-hold" type="number" step="any" placeholder="null"></label>
+        <label class="field">缺貨費率 / 件週 <input id="p-short" type="number" step="any" placeholder="null"></label>
+        <label class="field">情景數 N <input id="p-scen" type="number" min="0" max="5000"></label>
+        <label class="field">seed <input id="p-seed" type="number"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="field">政策名稱 <input id="p-name" placeholder="candidate"></label>
+        <label class="field">備註 <input id="p-note" placeholder="為何調整"></label>
+        <button class="btn secondary" onclick="createPolicy()">儲存為候選政策</button>
+      </div>
+      <div id="policy-list" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- ============================ DATA ============================ -->
+  <section class="view" id="view-data">
+    <div class="card">
+      <h2>資料匯入（先預覽，再確認）</h2>
+      <p class="muted">輸入本機 CSV 或 XLSX 路徑（服務端可讀）。預覽不寫入任何業務歷史；確認後才保存正規化資料、來源 manifest 與版本。</p>
+      <div class="row">
+        <label class="field" style="flex:1">來源路徑
+          <input id="src-path" placeholder="C:\path\to\workbook.xlsx" style="min-width:420px">
+        </label>
+        <button class="btn secondary" onclick="previewSource()">預覽</button>
+      </div>
+      <div id="src-preview" style="margin-top:10px"></div>
+      <div id="src-blocks" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>已匯入來源</h2>
+      <div class="table-wrap" style="max-height:200px"><table>
+        <thead><tr><th>Batch</th><th>類型</th><th>檔案</th><th>列數</th><th>匯入時間</th><th>SHA256</th></tr></thead>
+        <tbody id="src-list"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>備份與恢復</h2>
+      <div class="row">
+        <label class="field">備註 <input id="bk-note" placeholder="before change"></label>
+        <button class="btn secondary" onclick="createBackup()">建立備份</button>
+        <button class="btn ghost" onclick="loadBackups()">重新整理</button>
+      </div>
+      <div class="table-wrap" style="max-height:220px;margin-top:10px"><table>
+        <thead><tr><th>備份 ID</th><th>建立時間</th><th>備註</th><th>檔案數</th><th>動作</th></tr></thead>
+        <tbody id="bk-list"></tbody></table></div>
+      <p class="muted">恢復前會自動備份目前狀態，並要求明確確認。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let STATE = {status:null, runId:null, sku:null, detail:null, preview:null};
+let timer = null;
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function num(v,d=0){if(v===''||v==null||isNaN(v))return '';return Number(v).toLocaleString(undefined,{maximumFractionDigits:d});}
+function showErr(e){const el=$('err');el.textContent=(e&&e.message)?e.message:String(e);el.style.display='block';window.scrollTo({top:0,behavior:'smooth'});}
+function showOk(m){const el=$('okmsg');el.textContent=m;el.style.display='block';setTimeout(()=>{el.style.display='none';},4000);}
+function clearMsg(){$('err').style.display='none';}
+
+async function api(path, opts){
+  const res = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{}));
+  let body = null; const text = await res.text();
+  try{body = text?JSON.parse(text):null;}catch(e){body=text;}
+  if(!res.ok){ const err = (body&&body.error)?body.error:{code:res.status,message:text}; const ex=new Error(err.message+' ['+err.code+']'); ex.code=err.code; ex.detail=err.details; throw ex; }
+  return body;
+}
+
+function switchView(v){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.view===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active', s.id==='view-'+v));
+  if(v==='data'){loadStatus();loadBackups();}
+  if(v==='eval'){loadEval();loadPolicies();}
+  if(v==='plan'){loadStatus();loadSkus();}
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+
+async function loadStatus(){
+  try{
+    const s = await api('/api/status'); STATE.status = s;
+    $('badges').innerHTML =
+      `<span class="badge">資料 <b>${s.data_source?esc(s.data_source.batch_id):'未匯入'}</b></span>`+
+      `<span class="badge">模型 <b>${esc(s.model.version)} · ${esc(s.model.name)}</b></span>`+
+      `<span class="badge">政策 <b>${esc(s.policy.version)} · b=${s.policy.params.band}</b></span>`+
+      `<span class="badge">水位 <b>${esc(s.watermark||'—')}</b></span>`;
+    $('plan-empty').style.display = s.counts.skus ? 'none':'block';
+    $('plan-main').style.display = s.counts.skus ? 'block':'none';
+    if(!$('p-band').value && s.policy){ fillPolicyForm(s.policy.params); }
+    $('src-list').innerHTML = (s.sources||[]).map(r=>`<tr><td>${esc(r.batch_id)}</td><td>${esc(r.kind)}</td><td>${esc(r.path)}</td><td>${esc(r.rows)}</td><td>${esc(r.imported_at)}</td><td class="muted">${esc((r.sha256||'').slice(0,12))}…</td></tr>`).join('') || '<tr><td colspan="6" class="muted">尚無來源</td></tr>';
+  }catch(e){showErr(e);}
+}
+
+function debounceLoad(){clearTimeout(timer);timer=setTimeout(loadSkus,250);}
+
+async function loadSkus(){
+  if(!STATE.status||!STATE.status.counts.skus) return;
+  try{
+    clearMsg();
+    const q = encodeURIComponent($('q').value||''); const st = encodeURIComponent($('statusFilter').value||'');
+    const data = await api(`/api/skus?q=${q}&status=${st}`);
+    STATE.runId = data.run_id;
+    let items = data.items;
+    if($('blockFilter').value==='1') items = items.filter(x=>x.blocking);
+    const c = data.counts;
+    $('plan-tiles').innerHTML =
+      `<div class="tile"><div class="k">SKU 總數</div><div class="v">${data.total}</div></div>`+
+      `<div class="tile warn"><div class="k">Pending</div><div class="v">${c.Pending||0}</div></div>`+
+      `<div class="tile ok"><div class="k">Approved</div><div class="v">${c.Approved||0}</div></div>`+
+      `<div class="tile bad"><div class="k">Rejected</div><div class="v">${c.Rejected||0}</div></div>`+
+      `<div class="tile"><div class="k">Needs review</div><div class="v">${c['Needs review']||0}</div></div>`+
+      `<div class="tile"><div class="k">最近輪次</div><div class="v small">${esc(data.run_id||'—')}</div></div>`;
+    $('sku-body').innerHTML = items.slice(0,500).map(x=>{
+      const hard = x.alerts.filter(a=>['OOS_RISK','MOQ_MOV_UNMET','CONTAINER_INVALID','DATA_INVALID'].includes(a));
+      const soft = x.alerts.filter(a=>!['OOS_RISK','MOQ_MOV_UNMET','CONTAINER_INVALID','DATA_INVALID','EMPTY','PROVISIONAL_ESTIMATE'].includes(a));
+      return `<tr class="clickable" onclick="openSku('${esc(x.sku)}')">
+        <td><b>${esc(x.sku)}</b></td><td>${esc(x.supplier)}</td><td>${esc(x.coo)}</td><td>${esc(x.brand)}</td>
+        <td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td>
+        <td>${num(x.cases)}</td><td>${x.approved_cases!=null?num(x.approved_cases):''}</td>
+        <td>${num(x.forecast_total)}</td>
+        <td>${hard.map(a=>`<span class="pill alert">${a}</span>`).join('')}${soft.map(a=>`<span class="pill warnp">${a}</span>`).join('')}</td></tr>`;
+    }).join('') || '<tr><td colspan="9" class="muted">沒有符合的 SKU</td></tr>';
+    $('sku-count').textContent = `顯示 ${Math.min(items.length,500)} / 符合 ${items.length} 筆（總 ${data.total}）；點擊列開啟 SKU 詳情`;
+  }catch(e){showErr(e);}
+}
+
+async function createPlan(){
+  try{clearMsg(); showOk('正在重算計劃…');
+    const r = await api('/api/plans',{method:'POST',body:'{}'});
+    STATE.runId=r.run_id; showOk(`計劃完成：${r.lines} 個 SKU，${r.blocking} 個有阻斷警報`); await loadSkus();
+  }catch(e){showErr(e);}
+}
+
+async function openSku(sku){
+  try{clearMsg();
+    const d = await api(`/api/skus/${encodeURIComponent(sku)}` + (STATE.runId?`?run_id=${encodeURIComponent(STATE.runId)}`:''));
+    STATE.sku=sku; STATE.detail=d; const l=d.line, m=d.master, s=d.settings;
+    $('detail').style.display='block';
+    $('d-title').textContent = `${sku} · ${m.supplier} · ${m.coo}`;
+    $('d-sub').innerHTML = `品牌 ${esc(m.brand)} · BU ${esc(m.bu_name)} · Lead ${esc(m.lead_days)} 天 → ${l.lead_weeks} 週 · Case ${esc(m.case_pack)} 件/箱 · 資料輪次 ${esc(d.run_id)} · 模型 ${esc(d.model.version)} · 政策 ${esc(d.policy.version)}`;
+    $('d-status').innerHTML = d.approval?`<span class="pill ${esc(d.approval.status)}">${esc(d.approval.status)}</span>`:'<span class="pill Pending">Pending</span>';
+    const alerts = l.alerts||[];
+    $('d-alerts').innerHTML = alerts.map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}" title="${esc(a.message)}">${esc(a.code)}：${esc(a.message)}</span>`).join('') || '<span class="muted">沒有警報</span>';
+    const plan = l.container_plan||{};
+    $('d-kv').innerHTML = [
+      ['AI 建議箱數', num(l.cases)], ['整箱前原始件', num(l.raw_indent)],
+      ['期間需求 D(H)', num(l.forecast_total)], ['上限需求 D⁺(L+R)', num(l.band_high_total)],
+      ['L / R / S / H', `${l.lead_weeks} / ${l.review_weeks} / ${l.safety_weeks} / ${l.horizon_weeks}`],
+      ['安全週來源', l.safety_source], ['建議訂貨週', l.order_week], ['首個缺貨週', l.first_shortage_week||'—'],
+      ['可用庫存', num(l.available)], ['及時到貨', num(l.timely_inbound)], ['WOC', l.woc==null?'—':num(l.woc,1)],
+      ['貨櫃數', plan.containers==null?'—':plan.containers], ['裝櫃填充率', plan.fill_rate==null?'—':(plan.fill_rate*100).toFixed(1)+'%'],
+      ['成本（情景）', l.cost_total==null?'未評估':num(l.cost_total,1)]
+    ].map(([k,v])=>`<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+    // settings form
+    $('s-review').value = s.review_weeks==null?'':s.review_weeks;
+    $('s-safety').value = s.safety_min_weeks==null?'':s.safety_min_weeks;
+    $('s-dweek').value = s.decision_week;
+    $('s-stock').value = s.stock; $('s-reserved').value = s.reserved; $('s-wac').value = s.wac==null?'':s.wac;
+    $('s-reason').value=''; $('s-src').textContent = `庫存來源：${s.stock_source}${s.stock_confirmed?'':'（未確認）'} · 最近更新：${s.updated_by||'—'} ${s.updated_at||''}`;
+    $('a-cases').value = d.approval && d.approval.approved_cases!=null ? d.approval.approved_cases : l.cases;
+    $('a-reason').value='';
+    $('a-log').textContent = d.approval ? `上次審批：${d.approval.status} · ${d.approval.actor} · ${d.approval.created_at}${d.approval.reason?' · '+d.approval.reason:''}` : '尚未審批（Pending 不會被當作批准）';
+    // rules
+    $('d-rules').innerHTML = (d.rules||[]).map(r=>`<tr><td>${esc(r.rule_type)}</td><td>${esc(r.scope_type)}${r.sku?' / '+esc(r.sku):''}${r.brand?' / '+esc(r.brand):''}${r.container?' / '+esc(r.container):''}</td><td>${esc(r.value)}</td><td>${esc(r.unit)}</td><td class="muted">${esc(r.source_sheet)} r${esc(r.source_row)}</td><td>${r.status==='confirmed'?'<span class="pill Approved">已確認</span>':'<span class="pill alert">'+esc(r.status)+'</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">無已確認規則（未確認規則不會套用）</td></tr>';
+    // ledger
+    $('d-ledger').innerHTML = (l.ledger||[]).map(r=>`<tr${r.lost>0?' style="background:var(--bad-bg)"':''}><td>${r.week}</td><td>${num(r.opening)}</td><td>${num(r.arrival)}</td><td>${num(r.demand)}</td><td>${num(r.closing)}</td><td>${r.lost>0?num(r.lost):''}</td></tr>`).join('');
+    drawChart(l);
+    $('w-result').innerHTML='';
+    $('detail').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){showErr(e);}
+}
+
+function drawChart(line){
+  const fc = line.forecast||{}, ledger = line.ledger||[];
+  const weeks = []; for(let w=1;w<=52;w++) weeks.push(w);
+  const maxV = Math.max(1, ...weeks.map(w=>Math.max(Number(fc[w]||0)*(1+line.band), (ledger.find(r=>r.week===w)||{}).closing||0)));
+  const W=680,H=190,pad=28,bw=(W-pad*2)/52;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#fff;border:1px solid var(--line);border-radius:6px">`;
+  weeks.forEach((w,i)=>{
+    const f=Number(fc[w]||0), y=H-pad-(f/maxV)*(H-pad-10);
+    svg+=`<rect x="${pad+i*bw}" y="${y}" width="${bw-0.5}" height="${H-pad-y}" fill="#0b5fff" opacity=".75"/>`;
+    const fu=f*(1+line.band), yu=H-pad-(fu/maxV)*(H-pad-10);
+    svg+=`<rect x="${pad+i*bw}" y="${yu}" width="${bw-0.5}" height="${Math.max(0,y-yu)}" fill="#9ec3ff" opacity=".7"/>`;
+  });
+  let pts=[];
+  ledger.forEach(r=>{const i=r.week-1; const y=H-pad-(Math.max(0,r.closing)/maxV)*(H-pad-10); pts.push([pad+i*bw+bw/2,y]);});
+  if(pts.length) svg+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#0f7b45" stroke-width="1.6"/>`;
+  ledger.filter(r=>r.lost>0).forEach(r=>{const i=r.week-1; svg+=`<rect x="${pad+i*bw}" y="${H-pad-8}" width="${bw-0.5}" height="6" fill="#b42318"/>`;});
+  svg+=`<line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#9aa5b5"/>`;
+  svg+=`<text x="${pad}" y="${H-8}" font-size="10" fill="#5c6675">W1</text><text x="${W/2}" y="${H-8}" font-size="10" fill="#5c6675">W26</text><text x="${W-pad-14}" y="${H-8}" font-size="10" fill="#5c6675">W52</text>`;
+  svg+=`<text x="${pad}" y="12" font-size="10" fill="#5c6675">最大 ${num(maxV,0)} 件／週</text></svg>`;
+  $('d-chart').innerHTML = svg;
+}
+
+async function saveSettings(){
+  try{clearMsg();
+    const settings = {review_weeks:$('s-review').value===''?null:Number($('s-review').value),
+      safety_min_weeks:$('s-safety').value===''?null:Number($('s-safety').value),
+      decision_week:Number($('s-dweek').value), stock:Number($('s-stock').value||0),
+      reserved:Number($('s-reserved').value||0), wac:$('s-wac').value===''?null:Number($('s-wac').value)};
+    await api(`/api/skus/${encodeURIComponent(STATE.sku)}/settings`,{method:'PUT',body:JSON.stringify({settings,actor:'planner',reason:$('s-reason').value})});
+    showOk('設定已儲存；請重算計劃以套用。'); await createPlan(); await openSku(STATE.sku);
+  }catch(e){showErr(e);}
+}
+
+async function saveOverride(){
+  try{clearMsg();
+    const body={sku:STATE.sku, week:Number($('ov-week').value), value:Number($('ov-value').value), reason:$('ov-reason').value, actor:'planner'};
+    await api('/api/overrides',{method:'POST',body:JSON.stringify(body)});
+    showOk('覆蓋已儲存；重算計劃後生效。'); await createPlan(); await openSku(STATE.sku);
+  }catch(e){showErr(e);}
+}
+
+async function runWhatIf(){
+  try{clearMsg(); if(!STATE.runId) throw new Error('請先重算計劃');
+    const changes={demand_multiplier:Number($('w-mult').value||1)};
+    if($('w-stock').value!=='') changes.stock=Number($('w-stock').value);
+    if($('w-exact').value!=='') changes.exact_cases=Number($('w-exact').value);
+    const r = await api(`/api/plans/${encodeURIComponent(STATE.runId)}/what-if`,{method:'POST',body:JSON.stringify({sku:STATE.sku,changes})});
+    const b=r.baseline, s=r.scenario;
+    $('w-result').innerHTML = `<table><thead><tr><th></th><th>基線</th><th>情景</th></tr></thead><tbody>
+      <tr><td>箱數</td><td>${num(b.cases)}</td><td><b>${num(s.cases)}</b>（Δ ${r.delta_cases>0?'+':''}${num(r.delta_cases)}）</td></tr>
+      <tr><td>期間需求</td><td>${num(b.forecast_total)}</td><td>${num(s.forecast_total)}</td></tr>
+      <tr><td>安全週 / horizon</td><td>${b.safety_weeks} / ${b.horizon_weeks}</td><td>${s.safety_weeks} / ${s.horizon_weeks}</td></tr>
+      <tr><td>首缺週</td><td>${b.first_shortage_week||'—'}</td><td>${s.first_shortage_week||'—'}</td></tr>
+      <tr><td>貨櫃數 / 填充率</td><td>${b.container_plan.containers??'—'} / ${b.container_plan.fill_rate==null?'—':(b.container_plan.fill_rate*100).toFixed(1)+'%'}</td>
+        <td>${s.container_plan.containers??'—'} / ${s.container_plan.fill_rate==null?'—':(s.container_plan.fill_rate*100).toFixed(1)+'%'}</td></tr>
+      <tr><td>情景缺貨率（N=${r.risk_scenario.n}，seed ${r.risk_scenario.seed}）</td><td>${r.risk_baseline.rate==null?'不可估計':r.risk_baseline.rate+'%'}</td><td>${r.risk_scenario.rate==null?'不可估計':r.risk_scenario.rate+'%'}</td></tr>
+      </tbody></table>
+      <div class="muted" style="margin-top:4px">情景警報：${(s.alerts||[]).map(a=>`<span class="pill ${a.blocking?'alert':'warnp'}">${esc(a.code)}</span>`).join(' ')||'無'} ${r.affected_group.length?'· 影響共享供應商組：'+esc(r.affected_group.join(', ')):''}</div>
+      <div class="muted">${esc(r.note||'')}</div>`;
+  }catch(e){showErr(e);}
+}
+
+async function approve(status){
+  try{clearMsg(); if(!STATE.runId) throw new Error('請先重算計劃');
+    const body={status, reason:$('a-reason').value, actor:$('a-actor').value||'planner'};
+    if(status==='Approved'){ const v=$('a-cases').value; if(v!=='') body.approved_cases=Number(v); }
+    const r = await api(`/api/plans/${encodeURIComponent(STATE.runId)}/skus/${encodeURIComponent(STATE.sku)}/approval`,{method:'POST',body:JSON.stringify(body)});
+    showOk(`已記錄 ${r.sku} → ${r.status}${r.affected&&r.affected.length?'；共享貨櫃組需覆核：'+r.affected.join(', '):''}`);
+    await loadSkus(); await openSku(STATE.sku);
+  }catch(e){showErr(e);}
+}
+
+function exportCsv(kind){
+  if(!STATE.runId){showErr(new Error('尚未有計劃輪次'));return;}
+  window.open(`/api/plans/${encodeURIComponent(STATE.runId)}/export?kind=${kind}`,'_blank');
+}
+
+/* ---------------- evaluation ---------------- */
+async function loadEval(){
+  try{clearMsg(); const r = await api('/api/evaluations/forecast');
+    const names={ma4:'MA4 四週均值（基線／活動）', pns:'PnS 現行預測（benchmark）', lightgbm:'LightGBM（候選）'};
+    let rows='';
+    for(const key of ['ma4','pns','lightgbm']){
+      const m=r.walk_forward.models[key];
+      if(!m){ rows+=`<tr><td>${names[key]}</td><td colspan="5" class="muted">候選不可用（未安裝 lightgbm 或資料不足），不會偷偷回退</td></tr>`; continue; }
+      const p=m.pooled; rows+=`<tr><td>${names[key]}</td><td>${p.n}</td><td>${p.wape==null?'不可計算':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'不可計算':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;
+    }
+    $('eval-models').innerHTML=`<table><thead><tr><th>模型</th><th>N</th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Band coverage @b=${r.band}</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="muted">fold 切分：${r.walk_forward.folds.map(f=>'T='+f.train_end+'→'+f.validation.join('-')).join('，')}</div>`;
+    const c=r.calibration;
+    $('eval-band').innerHTML = c.status==='estimated'
+      ? `以 walk-forward PnS 誤差樣本 N=${c.n} 校準：95% 目標所需 b ≈ <b>${c.suggested_band}</b>；目前 b=${r.band} 的實際覆蓋率 ${c.coverage_at_current}%。「95%」只是目標標籤，不是信賴區間。`
+      : `樣本不足（N=${c.n}），band 只能作計劃員設定值；不提供校準建議。`;
+    let folds='';
+    for(const key of ['ma4','pns','lightgbm']){
+      const m=r.walk_forward.models[key]; if(!m) continue;
+      m.folds.forEach((f,i)=>{const p=f.metrics; folds+=`<tr><td>${i+1}</td><td>${f.train_end}</td><td>${f.validation.join('–')}</td><td>${key}</td><td>${p.n}</td><td>${p.wape==null?'—':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'—':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;});
+    }
+    $('eval-folds').innerHTML=folds||'<tr><td colspan="9" class="muted">無 held-out 資料</td></tr>';
+  }catch(e){showErr(e);}
+}
+
+function fillPolicyForm(p){
+  $('p-band').value=p.band; $('p-wd').value=p.weights.demand; $('p-wm').value=p.weights.minimum; $('p-wf').value=p.weights.fill;
+  $('p-hold').value=p.rates.holding_per_unit_week??''; $('p-short').value=p.rates.shortage_per_unit_week??'';
+  $('p-scen').value=p.scenario_count; $('p-seed').value=p.scenario_seed;
+}
+async function loadPolicies(){
+  try{const r=await api('/api/evaluations/policies'); const act=r.active;
+    const activeP=r.policies.find(p=>p.version===act); if(activeP) fillPolicyForm(activeP.params);
+    $('policy-list').innerHTML=`<table><thead><tr><th>版本</th><th>名稱</th><th>狀態</th><th>band</th><th>weights</th><th>scenario</th><th>建立</th><th>動作</th></tr></thead><tbody>`+
+      r.policies.map(p=>{const pr=p.params; return `<tr><td><b>${esc(p.version)}</b></td><td>${esc(p.name)}</td>
+        <td><span class="pill ${p.status==='active'?'Approved':p.status==='candidate'?'Pending':'Rejected'}">${esc(p.status)}</span></td>
+        <td>${pr.band}</td><td>D${pr.weights.demand}/M${pr.weights.minimum}/F${pr.weights.fill}</td><td>N=${pr.scenario_count}, seed ${pr.scenario_seed}</td>
+        <td class="muted">${esc(p.created_by||'')} ${esc(p.created_at||'')}</td>
+        <td>${p.status!=='active'?`<button class="btn secondary" onclick="publishPolicy('${esc(p.version)}')">發布為活動</button>`:''}</td></tr>`;}).join('')+`</tbody></table>`;
+  }catch(e){showErr(e);}
+}
+async function createPolicy(){
+  try{clearMsg();
+    const params={band:Number($('p-band').value), weights:{demand:Number($('p-wd').value),minimum:Number($('p-wm').value),fill:Number($('p-wf').value)},
+      rates:Object.assign({}, (STATE.status&&STATE.status.policy?STATE.status.policy.params.rates:{}), {
+        holding_per_unit_week:$('p-hold').value===''?null:Number($('p-hold').value),
+        shortage_per_unit_week:$('p-short').value===''?null:Number($('p-short').value)}),
+      scenario_count:Number($('p-scen').value), scenario_seed:Number($('p-seed').value),
+      name:$('p-name').value||undefined, note:$('p-note').value||''};
+    const r=await api('/api/evaluations/policies',{method:'POST',body:JSON.stringify({params,actor:'model_owner',note:$('p-note').value||''})});
+    showOk(`已儲存候選政策 ${r.version}（未發布，不影響計劃）`); await loadPolicies();
+  }catch(e){showErr(e);}
+}
+async function publishPolicy(v){
+  try{clearMsg(); if(!confirm('發布 '+v+' 為活動政策？現有計劃需重算。')) return;
+    await api(`/api/evaluations/policies/${encodeURIComponent(v)}/publish`,{method:'POST',body:JSON.stringify({actor:'model_owner'})});
+    showOk('已發布 '+v); await loadPolicies(); await loadStatus();
+  }catch(e){showErr(e);}
+}
+
+/* ---------------- data ---------------- */
+async function previewSource(){
+  try{clearMsg(); const path=$('src-path').value.trim(); if(!path) throw new Error('請輸入路徑');
+    const pv = await api('/api/sources/preview',{method:'POST',body:JSON.stringify({path})});
+    STATE.preview = pv;
+    const s=pv.sales, m=pv.master;
+    $('src-preview').innerHTML=`<div class="kv">
+      <div><div class="k">銷售列</div><div class="v">${num(s.rows)}</div></div>
+      <div><div class="k">商品數</div><div class="v">${num(s.items)}</div></div>
+      <div><div class="k">週數</div><div class="v">${s.weeks}（${s.week_min}–${s.week_max}）</div></div>
+      <div><div class="k">Normal / Promotion</div><div class="v">${s.kinds.Normal||0} / ${s.kinds.Promotion||0}</div></div>
+      <div><div class="k">主檔列 / 供應商</div><div class="v">${num(m.rows)} / ${m.suppliers}</div></div>
+      <div><div class="k">MOQ 商品 / 不在主檔</div><div class="v">${pv.moq.items} / ${pv.moq.not_in_master}</div></div>
+      <div><div class="k">品質問題</div><div class="v">${pv.issue_count}</div></div>
+      <div><div class="k">SHA256</div><div class="v small">${esc(pv.sha256.slice(0,12))}…</div></div></div>
+      <div class="muted" style="margin-top:6px">工作表：${pv.sheets.map(x=>esc(x.name)+' ('+x.rows+' 列)').join('、')}${pv.issue_count?' · 品質問題（前 20）：'+pv.issues.slice(0,20).map(i=>`<span class="tag">${esc(i.code)}</span>`).join(''):''}</div>`;
+    const kinds=[['max_cases_per_container','每櫃箱數上限'],['pallet_layer','每托／每層箱數'],['pallet_container','每托箱數＋每櫃托位'],['weight_limit','每箱重量＋每櫃重量上限'],['cbm_limit','每箱 CBM＋每櫃 CBM 上限＋MOQ'],['brand_mix_moq','品牌合併 MOQ／MOV／WAC'],['unclassified','未分類（不套用）']];
+    $('src-blocks').innerHTML = pv.moq.blocks.length ? `<h3>MOQ 子表分類（未確認的不會套用）</h3><div class="table-wrap"><table>
+      <thead><tr><th>區塊</th><th>工作表 / 列</th><th>列數</th><th>供應商</th><th>表頭</th><th>建議類型</th><th>指定類型</th><th>範圍</th></tr></thead><tbody>`+
+      pv.moq.blocks.map(b=>`<tr><td><b>${esc(b.block_id)}</b>（${esc(b.section)}）</td><td>${esc(b.sheet)} r${b.header_row}–${b.end_row}</td><td>${b.rows}</td><td>${esc(b.supplier)}</td>
+        <td class="muted small">${esc((b.headers||[]).join(' | ').slice(0,140))}</td><td>${esc(b.suggested_kind)}</td>
+        <td><select id="kind-${esc(b.block_id)}">${kinds.map(([v,t])=>`<option value="${v}" ${v===b.suggested_kind?'selected':''}>${t}</option>`).join('')}</select></td>
+        <td><select id="scope-${esc(b.block_id)}">${['supplier','supplier_coo','brand','sku'].map(v=>`<option ${v===b.scope_type?'selected':''}>${v}</option>`).join('')}</select></td></tr>`).join('')+
+      `</tbody></table></div><div class="row" style="margin-top:8px"><button class="btn" onclick="commitSource()">確認分類並匯入</button><button class="btn secondary" onclick="commitSource(true)">全部保留未分類（僅匯入資料）</button></div>` : '';
+  }catch(e){showErr(e);}
+}
+
+async function commitSource(unclassified){
+  try{clearMsg(); const pv=STATE.preview; if(!pv) throw new Error('請先預覽');
+    const assignments={};
+    if(!unclassified){ pv.moq.blocks.forEach(b=>{const k=$('kind-'+b.block_id).value; const s=$('scope-'+b.block_id).value; if(k!=='unclassified') assignments[b.block_id]={kind:k,scope_type:s};}); }
+    const r=await api('/api/sources/commit',{method:'POST',body:JSON.stringify({path:pv.path,assignments,actor:'data_admin'})});
+    showOk(`匯入完成：新增銷售 ${r.sales_added} 列、主檔 ${r.master_added} 列、規則 ${r.rules_added} 條${r.idempotent_repeat?'（重複檔案，未重複追加）':''}`);
+    await loadStatus();
+    if(r.issue_count) $('src-preview').insertAdjacentHTML('beforeend',`<div class="muted" style="margin-top:6px">品質問題 ${r.issue_count} 筆：${r.issues.slice(0,15).map(i=>`<span class="tag">${esc(i.code)}</span>`).join('')}</div>`);
+  }catch(e){showErr(e);}
+}
+
+async function loadBackups(){
+  try{const r=await api('/api/backups');
+    $('bk-list').innerHTML=(r.backups||[]).slice().reverse().map(b=>`<tr><td>${esc(b.backup_id)}</td><td>${esc(b.created_at)}</td><td>${esc(b.note)}</td><td>${Object.keys(b.files||{}).length}</td>
+      <td><button class="btn ghost" onclick="verifyBackup('${esc(b.backup_id)}')">驗證</button> <button class="btn danger" onclick="restoreBackup('${esc(b.backup_id)}')">恢復</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">尚無備份</td></tr>';
+  }catch(e){showErr(e);}
+}
+async function createBackup(){
+  try{clearMsg(); const r=await api('/api/backups',{method:'POST',body:JSON.stringify({note:$('bk-note').value||''})}); showOk('已建立備份 '+r.backup_id); await loadBackups();}catch(e){showErr(e);}
+}
+async function verifyBackup(id){
+  try{const r=await api(`/api/backups/${encodeURIComponent(id)}/verify`,{method:'POST',body:'{}'}); showOk(r.ok?`備份 ${id} 驗證通過（${r.files} 個檔案）`:`備份 ${id} 驗證失敗：`+JSON.stringify(r.problems));}catch(e){showErr(e);}
+}
+async function restoreBackup(id){
+  try{clearMsg(); if(!confirm('恢復備份 '+id+' 將替換目前資料（會先自動備份目前狀態）。確定繼續？')) return;
+    const r=await api(`/api/backups/${encodeURIComponent(id)}/restore`,{method:'POST',body:JSON.stringify({confirm:true})});
+    showOk('已恢復至 '+id+'，水位 '+r.watermark); await loadStatus(); await loadBackups(); await loadSkus();
+  }catch(e){showErr(e);}
+}
+
+/* boot */
+loadStatus().then(()=>{ if(STATE.status && STATE.status.counts.skus) loadSkus(); });
+</script>
+</body>
+</html>

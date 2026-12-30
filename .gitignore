@@ -17,3 +17,4 @@ outputs/*
 !outputs/v02/
 !outputs/v03/
 *.png
+data/

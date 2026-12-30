@@ -123,7 +123,7 @@ def test_coverage():
 def test_app_v3():
     from streamlit.testing.v1 import AppTest
 
-    a = AppTest.from_file("第三版補貨工作台.py").run()
+    a = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "07_互動決策工作台" / "第三版補貨工作台.py")).run()
     assert not a.exception and a.info
     a.sidebar.radio[0].set_value("采购与发运").run()
     assert not a.exception and len(a.subheader) == 3

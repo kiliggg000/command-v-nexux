@@ -1,3 +1,10 @@
+import os as _os, sys as _sys
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _n in sorted(_os.listdir(_ROOT)):
+    _p = _os.path.join(_ROOT, _n)
+    if _os.path.isdir(_p) and _n[:2].isdigit() and _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 """Local decision desk. TEST ONLY, using the existing D0 drill, no ERP."""
 
 from pathlib import Path
@@ -12,7 +19,7 @@ from 歷史訂購決策模型 import decide
 from 歷史決策誤差評估 import evaluate
 import math
 
-root = Path(__file__).parent
+root = Path(__file__).parent.parent
 web = root / "07_互動決策工作台"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 32768

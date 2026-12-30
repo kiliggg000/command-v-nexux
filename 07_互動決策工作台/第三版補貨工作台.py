@@ -1,3 +1,10 @@
+import os as _os, sys as _sys
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _n in sorted(_os.listdir(_ROOT)):
+    _p = _os.path.join(_ROOT, _n)
+    if _os.path.isdir(_p) and _n[:2].isdigit() and _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 import streamlit as st
 import pandas as pd
 from pathlib import Path
@@ -19,7 +26,7 @@ if (
     st.stop()
 st.title("采购与发运　/　v0.3")
 st.caption("固定需求量 · 同产地可选合并 · 整托单层排位估算 · 非装柜批准")
-file = next(Path(__file__).parent.glob("outputs/v02/*.xlsx"))
+file = next(Path(__file__).parent.parent.glob("outputs/v02/*.xlsx"))
 st.download_button("下载空白数据表与字段字典", file.read_bytes(), file.name)
 st.write(
     "填写 Snapshot、纸箱、托盘、柜型及成本表。每个工作簿共用一个经核实的规格和费率版本。实际记录可留空。"

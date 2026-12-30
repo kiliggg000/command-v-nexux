@@ -1,3 +1,4 @@
+from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 
@@ -8,7 +9,7 @@ from 讀取授權銷量工作簿 import SOURCE
 @pytest.mark.skipif(not SOURCE.exists() or not os.getenv("DEMO_SKU"), reason="需要獲授權的工作簿及 DEMO_SKU")
 def test_app():
     sku = os.environ["DEMO_SKU"]
-    app = AppTest.from_file("初版海運補貨工作台.py", default_timeout=45).run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "07_互動決策工作台" / "初版海運補貨工作台.py"), default_timeout=45).run()
     assert not app.exception
     app.checkbox(key="mix").check().run()
     assert app.button[0].disabled

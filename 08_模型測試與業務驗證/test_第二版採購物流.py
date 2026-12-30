@@ -137,7 +137,7 @@ def test_replay():
 def test_ui():
     from streamlit.testing.v1 import AppTest
 
-    app = AppTest.from_file("採購物流試算介面.py").run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "07_互動決策工作台" / "採購物流試算介面.py")).run()
     assert not app.exception and len(app.subheader) == 3
     app.number_input[0].set_value(13)
     app.number_input[1].set_value(12).run()

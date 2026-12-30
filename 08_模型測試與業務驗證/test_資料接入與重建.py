@@ -1,5 +1,6 @@
 """TEST ONLY integration regression tests."""
 
+from pathlib import Path
 import json
 import pytest
 from 生成模擬資料 import fixture, ROOT, LABEL
@@ -112,7 +113,7 @@ def test_non_overwrite():
 
 
 def test_screen():
-    a = AppTest.from_file("資料接入演練工作台.py", default_timeout=15).run()
+    a = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "07_互動決策工作台" / "資料接入演練工作台.py"), default_timeout=15).run()
     assert a.info and not a.exception
     a.sidebar.radio[0].set_value("TEST ONLY 演练").run()
     a.button[0].click().run()

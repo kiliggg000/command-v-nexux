@@ -1,3 +1,10 @@
+import os as _os, sys as _sys
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _n in sorted(_os.listdir(_ROOT)):
+    _p = _os.path.join(_ROOT, _n)
+    if _os.path.isdir(_p) and _n[:2].isdigit() and _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 from pathlib import Path
 import json
 import streamlit as st
@@ -11,7 +18,7 @@ from 歷史決策誤差評估 import evaluate, walk_forward
 def history():
     st.title("Historical Data & Model Validation")
     st.caption("v0.3　建议结构 · 本机处理 · 结果仅供历史验证")
-    f = next(Path(__file__).parent.glob("outputs/v03/*.xlsx"))
+    f = next(Path(__file__).parent.parent.glob("outputs/v03/*.xlsx"))
     st.download_button("下载 DemoTest 接入模板", f.read_bytes(), f.name)
     uploads = st.file_uploader(
         "授权文件 · Excel / CSV", type=["xlsx", "csv"], accept_multiple_files=True

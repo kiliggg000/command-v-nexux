@@ -273,7 +273,7 @@ def test_dashboards():
     from streamlit.testing.v1 import AppTest
 
     for name in ["初版海運補貨工作台.py", "採購物流試算介面.py", "採購物流試算介面審計版.py"]:
-        app = AppTest.from_file(name, default_timeout=45).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "07_互動決策工作台" / name), default_timeout=45).run()
         assert not app.exception
         if name.endswith("_銷量預測回測.py"):
             app.number_input[0].set_value(13)

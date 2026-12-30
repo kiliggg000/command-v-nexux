@@ -1,3 +1,10 @@
+import os as _os, sys as _sys
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+for _n in sorted(_os.listdir(_ROOT)):
+    _p = _os.path.join(_ROOT, _n)
+    if _os.path.isdir(_p) and _n[:2].isdigit() and _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 """TEST ONLY deterministic synthetic records. No company source."""
 
 from pathlib import Path
@@ -5,7 +12,7 @@ from datetime import date, timedelta
 from collections import defaultdict
 import csv, io
 
-ROOT = Path(__file__).resolve().parent / "03_資料處理與品質檢查" / "TEST_ONLY"
+ROOT = Path(__file__).resolve().parents[1] / "03_資料處理與品質檢查" / "TEST_ONLY"
 LABEL = "TEST ONLY"
 CSV_NAMES = {'ActualLoading': '實際裝櫃明細', 'ContainerRecords': '貨櫃紀錄', 'ContainerSpec': '貨櫃規格', 'CostRecords': '成本費率', 'Events': '決策日期與補貨條件', 'HistoricalForecasts': '歷史需求預測', 'InventoryTransactions': '庫存異動紀錄', 'POLines': '採購單明細', 'Pallet': '托盤規格', 'PurchaseOrders': '採購訂單', 'SKUMaster': '商品與紙箱規格', 'ShipmentLines': '發貨單明細', 'ShipmentRecords': '發貨紀錄', 'SupplierMaster': '供應商主檔'}
 
