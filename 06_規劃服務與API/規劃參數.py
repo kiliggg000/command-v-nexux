@@ -28,7 +28,7 @@ REGISTRY = [
        "more cases, fewer stockouts, and a stricter OOS_RISK check.", min=0.0, max=0.99),
     _p("review_weeks_default", G_DEMAND, "Default review weeks R", "weeks", "policy", 2,
        "Review cycle used when a SKU has no planner-set value. Bigger R = larger, less frequent orders.",
-       min=0, max=52, kind="int"),
+       min=1, max=52, kind="int"),
     _p("safety_min_weeks_default", G_DEMAND, "Default safety floor S_min", "weeks", "policy", 1,
        "Lowest safety weeks the AI recommendation may return when a SKU has no planner-set floor.",
        min=0, max=52, kind="int"),
@@ -140,6 +140,9 @@ REGISTRY = [
        "Flask MAX_CONTENT_LENGTH for the local API.", editable=False, source="constant", kind="int"),
     _p("port", G_ADV, "Local port", "port", "constant", 8535,
        "Default port of the localhost workbench launcher.", editable=False, source="constant", kind="int"),
+    _p("engine_version", G_ADV, "Planning engine version", "text", "constant", "2026.12.31",
+       "Stamped on every plan run; a stored run without the current version is flagged stale and "
+       "should be recalculated before approving or exporting.", editable=False, source="constant", kind="text"),
 ]
 
 BY_KEY = {p["key"]: p for p in REGISTRY}

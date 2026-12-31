@@ -126,27 +126,36 @@ class RuleBook:
 
 # ---------------------------------------------------------------- containers
 def _geometry(entries, specs, container_type="20ft"):
-    """Pallet/container geometry using the audited loader. Returns (ok, reasons, bins)."""
+    """Pallet/container geometry using the audited loader. Returns (ok, reasons, bins).
+
+    ``skipped`` lists SKUs of the group that have no carton spec: the geometry dimension is then
+    only partially checked and the caller must report it as unchecked, never as valid.
+    """
     from 採購裝櫃與運輸計算審計版 import palletize, load
     specs = specs or {}
     pallet = specs.get("pallet")
     container = specs.get("container")
     if isinstance(specs.get("containers"), dict):
         container = specs["containers"].get(container_type) or container
-    cartons = specs.get("cartons", {})
+    cartons = specs.get("cartons") or {}
+    if not isinstance(cartons, dict):
+        cartons = {}
     if not pallet or not container:
         return None
-    reasons, bins = [], []
+    reasons, bins, skipped = [], [], []
     for e in entries:
         carton = cartons.get(e["sku"])
-        if not carton or not e.get("cases"):
+        if not carton:
+            skipped.append(e["sku"])
+            continue
+        if not e.get("cases"):
             continue
         try:
             pallets = [dict(p, SKU=e["sku"]) for p in palletize(e["cases"], e.get("case_pack") or 1, carton, pallet)]
             bins.extend(load(pallets, pallet, container))
-        except ValueError as exc:
+        except (ValueError, KeyError, TypeError) as exc:
             reasons.append(f"{e['sku']}: {exc}")
-    return {"ok": not reasons, "reasons": reasons, "bins": len(bins)}
+    return {"ok": not reasons, "reasons": reasons, "bins": len(bins), "skipped": skipped}
 
 
 def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None):
@@ -222,13 +231,19 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None
     if fill is None and cases_checked and total_cases and containers and case_equiv:
         fill = (total_cases / case_equiv) / containers
     geometry = _geometry(active, specs or {}, container)
+    geometry_skipped = []
     if geometry is None:
         unchecked.append("geometry")
-    elif not geometry["ok"]:
-        invalid_reasons.extend(geometry["reasons"])
-        checked.append("geometry")
+    elif geometry["skipped"]:
+        # some ordered SKU has no carton spec -> geometry is only partially checked: never "valid"
+        geometry_skipped = geometry["skipped"]
+        unchecked.append("geometry")
+        if not geometry["ok"]:
+            invalid_reasons.extend(geometry["reasons"])
     else:
         checked.append("geometry")
+        if not geometry["ok"]:
+            invalid_reasons.extend(geometry["reasons"])
     for e in active:
         cpp = e.get("cases_per_pallet")
         if cpp and e.get("weight_per_case") and max_weight_val:
@@ -252,7 +267,8 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None
         "fill_rate": None if fill is None else round(min(1.0, fill), 4),
         "invalid": bool(invalid_reasons), "invalid_reasons": invalid_reasons,
         "capacities": {"max_cbm": max_cbm_val, "max_weight": max_weight_val, "container_pallets": pallet_cap_val},
-        "geometry_bins": None if geometry is None else geometry["bins"],
+        "geometry_bins": None if geometry is None or geometry["skipped"] else geometry["bins"],
+        "geometry_skipped": geometry_skipped,
     }
 
 
@@ -537,6 +553,15 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             if remaining > 0:
                 alert("DELISTED_WITH_STOCK", f"{sku}: delisted; no new order while {remaining:g} units "
                                              f"of stock/inbound remain", False)
+
+        # what-if / scenario "exact cases": applied before the ledger, band ledger, costs and the
+        # container plan are built, so every derived number describes the forced quantity
+        exact = st.get("_exact_cases")
+        if exact not in (None, ""):
+            try:
+                cases = max(0, int(exact))
+            except (TypeError, ValueError):
+                alert("DATA_INVALID", f"{sku}: exact cases must be an integer")
 
         # unconfirmed / provisional rules of any type that would apply
         for rtype in RULE_TYPES:

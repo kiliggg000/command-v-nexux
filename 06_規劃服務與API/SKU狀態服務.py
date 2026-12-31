@@ -81,8 +81,8 @@ class SkuStateService:
                 continue
             s = {"sku": sku, "review_weeks": None, "safety_min_weeks": None, "decision_week": 1,
                  "stock": 0.0, "reserved": 0.0, "wac": None, "stock_source": "simulated",
-                 "stock_confirmed": True, "updated_at": now_iso(), "updated_by": "system",
-                 "reason": "new SKU: opening stock 0 (simulated)"}
+                 "stock_confirmed": False, "updated_at": now_iso(), "updated_by": "system",
+                 "reason": "new SKU: opening stock not entered (unconfirmed)"}
             new_rows.append(_settings_to_row(s))
         if new_rows:
             self.store.append("sku_settings", new_rows, key="sku")
@@ -122,7 +122,12 @@ class SkuStateService:
         except (TypeError, ValueError):
             raise ContractError("SETTINGS_INVALID", "decision_week must be an integer", "decision_week")
         if "stock_confirmed" in payload:
-            merged["stock_confirmed"] = bool(payload["stock_confirmed"])
+            v = payload["stock_confirmed"]
+            merged["stock_confirmed"] = v if isinstance(v, bool) else \
+                str(v).strip().lower() in ("1", "true", "yes", "on")
+        elif "stock" in payload:
+            # entering an opening stock figure is the confirmation itself
+            merged["stock_confirmed"] = True
         merged["updated_at"] = now_iso()
         merged["updated_by"] = actor
         merged["reason"] = reason

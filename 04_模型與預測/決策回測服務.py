@@ -117,6 +117,11 @@ def run_backtest(panel: dict, master: list[dict], settings: dict, rules: RuleBoo
     fold_weeks = _fold_list(folds)
     if not fold_weeks:
         raise ContractError("EVALUATION_INVALID", "no valid decision weeks in the fold grid (5..51)", "folds")
+    for a, b in zip(fold_weeks, fold_weeks[1:]):
+        if b - a > h_eval:
+            raise ContractError("EVALUATION_INVALID",
+                                f"fold gap {b - a} weeks ({a} -> {b}) exceeds h_eval={h_eval}: the stock state "
+                                f"cannot be carried across unsimulated weeks; add folds or raise h_eval", "folds")
     if reference not in ("pns_proxy", "real_orders"):
         raise ContractError("EVALUATION_INVALID", "reference must be 'pns_proxy' or 'real_orders'", "reference")
     if reference == "real_orders" and not real_orders:

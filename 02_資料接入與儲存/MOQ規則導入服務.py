@@ -403,14 +403,16 @@ def _num(text):
 
 def _rule(block, row_no, rule_type, scope, value, unit, **kw) -> RuleRecord:
     supplier = kw.pop("supplier", block["supplier"] or "")
+    batch_id = kw.pop("batch_id", "")
+    prefix = f"{batch_id}-" if batch_id else ""
     return RuleRecord(
-        rule_id=f"R-{block['block_id']}-{row_no}-{rule_type}-{scope}",
+        rule_id=f"R-{prefix}{block['block_id']}-{row_no}-{rule_type}-{scope}",
         rule_type=rule_type, scope_type=scope, value=float(value), unit=unit,
         supplier=supplier, coo=kw.pop("coo", ""), brand=kw.pop("brand", ""), sku=kw.pop("sku", ""),
         container=kw.pop("container", ""), mix_rule=kw.pop("mix_rule", ""),
         source_file=kw.pop("source_file", ""), source_sheet=block["sheet"],
         source_section=block["section"], source_row=row_no, status=kw.pop("status", "confirmed"),
-        confirmed_by=kw.pop("confirmed_by", ""), note=kw.pop("note", ""),
+        confirmed_by=kw.pop("confirmed_by", ""), note=kw.pop("note", ""), batch_id=batch_id,
     )
 
 
@@ -426,7 +428,8 @@ def extract_rules(block: dict, kind: str, scope: str, master: dict, batch_id: st
     sheet = block["sheet"]
 
     def add(row_no, rule_type, scope_type, value, unit, **kw):
-        r = _rule(block, row_no, rule_type, scope_type, value, unit, source_file=source_file, **kw)
+        r = _rule(block, row_no, rule_type, scope_type, value, unit, source_file=source_file,
+                  batch_id=batch_id, **kw)
         try:
             validate_rule(r)
         except ContractError as exc:
@@ -512,4 +515,13 @@ def extract_rules(block: dict, kind: str, scope: str, master: dict, batch_id: st
                 val, _unit = split_number_unit(row.get(key))
                 if val is not None:
                     add(row_no, "max_cbm_per_container", "supplier", val, "cbm", container=container)
-    return rules, issues
+    # supplier- and brand-scoped rules repeat on every row of a block; keep one rule per
+    # (type, scope, key, container, value) so a filled-down column never becomes a "conflict"
+    seen, unique = set(), []
+    for r in rules:
+        key = (r.rule_type, r.scope_type, r.supplier, r.coo, r.brand, r.sku, r.container, r.mix_rule, r.value)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(r)
+    return unique, issues

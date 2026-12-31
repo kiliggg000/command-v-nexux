@@ -33,7 +33,7 @@ TABLES = {
     "overrides": ["override_id", "sku", "week", "value", "reason", "actor", "created_at", "active",
                   "replaced_ai", "clear_reason", "cleared_by", "cleared_at"],
     "runs": ["run_id", "created_at", "decision_week", "model_version", "policy_version", "watermark", "status",
-             "note", "actor", "rules_hash", "completed_at"],
+             "note", "actor", "rules_hash", "completed_at", "engine_version"],
     "forecast_snapshots": ["run_id", "sku", "week", "ai_forecast", "ai_source", "override_value",
                            "override_reason", "final_forecast", "band_low", "band_high"],
     "plan_lines": ["run_id", "sku", "supplier", "coo", "brand", "lead_weeks", "review_weeks", "safety_weeks",

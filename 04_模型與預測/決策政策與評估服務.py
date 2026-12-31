@@ -104,11 +104,6 @@ def what_if(line: dict, master_row: dict, base_settings: dict, base_forecast: di
                                    {master["sku"]: overrides} if overrides else {}, rules, policy, events,
                                    specs=specs)
     result = lines[0]
-    if settings.get("_exact_cases") is not None:
-        exact = max(0, int(settings["_exact_cases"]))
-        result["cases"] = exact
-        result["final_cases"] = exact
-        result["final_units"] = exact * (result.get("case_pack") or 0)
     plan = _as_json(result.get("container_plan"), {})
     return {
         "sku": master["sku"],

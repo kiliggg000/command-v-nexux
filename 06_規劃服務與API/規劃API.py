@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from flask import Flask, jsonify, request, send_file
+from werkzeug.exceptions import HTTPException
 
 from 本地CSV儲存庫 import StoreError
 from 規劃資料契約 import ContractError
@@ -82,8 +83,16 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
     def _405(_exc):
         return error("METHOD_NOT_ALLOWED", "method not allowed", 405)
 
+    @app.errorhandler(413)
+    def _413(_exc):
+        return error("PAYLOAD_TOO_LARGE", "request body is too large", 413)
+
     @app.errorhandler(Exception)
     def _unexpected(exc: Exception):
+        # Werkzeug HTTP errors (413, 400, 415, ...) are client errors: keep their status, never 500
+        if isinstance(exc, HTTPException):
+            code = (exc.name or "HTTP_ERROR").upper().replace(" ", "_")
+            return error(code, exc.description or exc.name or "request error", exc.code or 400)
         # never leak stack traces, secrets or arbitrary server paths
         app.logger.exception("unexpected error")
         return error("INTERNAL_ERROR", f"unexpected server error ({type(exc).__name__})", 500)
@@ -275,7 +284,10 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
         for key in ("first_decision_week", "step", "validation_weeks"):
             val = request.args.get(key, "").strip()
             if val:
-                split[key] = int(val)
+                try:
+                    split[key] = int(val)
+                except ValueError:
+                    raise ContractError("EVALUATION_INVALID", f"{key} must be an integer", key)
         tail = request.args.get("tail_holdout", "").strip().lower()
         if tail:
             split["tail_holdout"] = tail in ("1", "true", "yes", "on")

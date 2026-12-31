@@ -51,6 +51,57 @@ def _parse_json(text, default):
     return value
 
 
+_SPEC_PALLET_KEYS = (("Length", True), ("Width", True), ("Height", True), ("Tare", False),
+                     ("MaxWeight", True), ("MaxHeight", True))
+_SPEC_CONTAINER_KEYS = (("InternalLength", True), ("InternalWidth", True), ("InternalHeight", True),
+                        ("DoorWidth", True), ("DoorHeight", True), ("MaxPayload", True), ("MaxCBM", True),
+                        ("Positions", True))
+_SPEC_CARTON_KEYS = (("Length", True), ("Width", True), ("Height", True), ("GrossWeight", True),
+                     ("MaxLayers", True), ("Rotate", False))
+
+
+def _check_spec_object(obj, keys, label):
+    if not isinstance(obj, dict):
+        raise ContractError("SPECS_INVALID", f"{label} must be an object", "specs")
+    for key, positive in keys:
+        v = obj.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+            raise ContractError("SPECS_INVALID", f"{label}.{key} must be a number", "specs")
+        if positive and v <= 0:
+            raise ContractError("SPECS_INVALID", f"{label}.{key} must be greater than 0", "specs")
+        if not positive and v < 0:
+            raise ContractError("SPECS_INVALID", f"{label}.{key} cannot be negative", "specs")
+    if "Rotate" in obj and obj.get("Rotate") not in (0, 1):
+        raise ContractError("SPECS_INVALID", f"{label}.Rotate must be 0 or 1", "specs")
+
+
+def validate_container_specs(specs) -> dict:
+    """Validate the pallet / container / carton geometry specs (keys and signs).
+
+    An empty object is valid (geometry is then reported as unchecked). Extra descriptive keys
+    (e.g. ``Pallet``, ``Container``) are allowed.
+    """
+    if not isinstance(specs, dict):
+        raise ContractError("SPECS_INVALID", "container specs must be a JSON object", "specs")
+    if specs.get("pallet") is not None:
+        _check_spec_object(specs["pallet"], _SPEC_PALLET_KEYS, "pallet")
+    if specs.get("container") is not None:
+        _check_spec_object(specs["container"], _SPEC_CONTAINER_KEYS, "container")
+    containers = specs.get("containers")
+    if containers is not None:
+        if not isinstance(containers, dict):
+            raise ContractError("SPECS_INVALID", "containers must be an object keyed by container type", "specs")
+        for name, c in containers.items():
+            _check_spec_object(c, _SPEC_CONTAINER_KEYS, f"containers.{name}")
+    cartons = specs.get("cartons")
+    if cartons is not None:
+        if not isinstance(cartons, dict):
+            raise ContractError("SPECS_INVALID", "cartons must be an object keyed by SKU", "specs")
+        for sku, c in cartons.items():
+            _check_spec_object(c, _SPEC_CARTON_KEYS, f"cartons.{sku}")
+    return specs
+
+
 def forecast_mod_result_hash(result: dict) -> str:
     """Deterministic hash of a forecast-evaluation result (excludes ids, timestamps and display metadata)."""
     def strip(o):
@@ -377,19 +428,48 @@ class PlanningService:
                 rule_issues.append({"sheet": b["sheet"], "row": b["header_row"], "code": "BLOCK_UNCLASSIFIED",
                                     "message": f"MOQ block {b['block_id']} ({b['supplier']}) is not classified; "
                                                f"its rules are not applied", "value": b["supplier"]})
-        # replace blocks and rules for this batch (re-classification is idempotent)
-        existing_blocks = [r for r in self.store.read("moq_blocks") if r.get("batch_id") != batch_id]
-        self.store.write("moq_blocks", existing_blocks + block_rows)
-        existing_rules = [r for r in self.store.read("rules") if r.get("batch_id") != batch_id]
-        prior_ids = {r["rule_id"] for r in self.store.read("rules") if r.get("batch_id") != batch_id}
-        previous_batch_ids = {r["rule_id"] for r in self.store.read("rules") if r.get("batch_id") == batch_id}
+        # blocks: replace this batch's blocks for the re-imported sheets only (a subset re-import
+        # must not delete the other sheets' blocks)
+        existing_blocks = self.store.read("moq_blocks")
+        if selected is None:
+            keep_blocks = [r for r in existing_blocks if r.get("batch_id") != batch_id]
+        else:
+            keep_blocks = [r for r in existing_blocks
+                           if not (r.get("batch_id") == batch_id and r.get("sheet") in selected)]
+        self.store.write("moq_blocks", keep_blocks + block_rows)
+
+        # rules: every rule stores the batch that produced it and its rule_id carries that batch, so
+        # a re-import replaces this batch's rules (selected sheets only) instead of silently keeping
+        # the old rows. A revised workbook (same file name, new content -> new batch) supersedes the
+        # rules an earlier import of the same file left behind.
+        all_rules = self.store.read("rules")
+        if selected is None:
+            same_batch = [r for r in all_rules if r.get("batch_id") == batch_id]
+        else:
+            same_batch = [r for r in all_rules
+                          if r.get("batch_id") == batch_id and r.get("source_sheet") in selected]
+        same_ids = {id(r) for r in same_batch}
+        other = [r for r in all_rules if id(r) not in same_ids]
+        source_name = os.path.basename(path)
+        revised = [r for r in other
+                   if r.get("batch_id") != batch_id and r.get("source_file") == source_name
+                   and r.get("status") not in ("superseded", "disabled")]
+        for r in revised:
+            r["status"] = "superseded"
+            note = r.get("note") or ""
+            if "superseded by re-import" not in note:
+                r["note"] = (note + f" | superseded by re-import {batch_id}").strip(" |")[:500]
+        revised_ids = {id(r) for r in revised}
+        kept_other = [r for r in other if id(r) not in revised_ids]
+        prior_ids = {r["rule_id"] for r in kept_other}
+        previous_batch_ids = {r["rule_id"] for r in same_batch}
         rule_dicts = [r.to_dict() for r in new_rules if r.rule_id not in prior_ids]
         # de-duplicate within the batch by rule_id
         dedup = {}
         for r in rule_dicts:
             dedup[r["rule_id"]] = r
         rule_dicts = list(dedup.values())
-        self.store.write("rules", existing_rules + rule_dicts)
+        self.store.write("rules", kept_other + revised + rule_dicts)
         # rules_added = rule ids that did not exist for this batch before (re-import replaces its own rules)
         if is_repeat and not assignments:
             rules_added = 0
@@ -401,7 +481,12 @@ class PlanningService:
         issue_rows = [{"batch_id": batch_id, "sheet": i.get("sheet", ""), "row": i.get("row", 0),
                        "code": i.get("code", ""), "message": i.get("message", ""), "value": i.get("value", "")}
                       for i in issues]
-        self.store.replace_where("issues", lambda r: r.get("batch_id") == batch_id, issue_rows)
+        if selected is None:
+            self.store.replace_where("issues", lambda r: r.get("batch_id") == batch_id, issue_rows)
+        else:
+            self.store.replace_where(
+                "issues", lambda r: not (r.get("batch_id") == batch_id and r.get("sheet", "") in selected),
+                issue_rows)
 
         # settings for new SKUs
         self.sku_state.ensure_for_master(self.store.read("sku_master"))
@@ -627,8 +712,7 @@ class PlanningService:
         return read_json(os.path.join(self.data_dir, "container_specs.json"), {}) or {}
 
     def set_container_specs(self, specs: dict) -> dict:
-        if not isinstance(specs, dict):
-            raise ContractError("SPECS_INVALID", "container specs must be a JSON object", "specs")
+        validate_container_specs(specs)
         write_json(os.path.join(self.data_dir, "container_specs.json"), specs)
         return specs
 
@@ -693,7 +777,7 @@ class PlanningService:
         model = self.active_model()
         pol = self.active_policy()
         panel = self._panel()
-        forecasts = forecast_mod.planning_forecast(panel, model["kind"])
+        forecasts = forecast_mod.planning_forecast(panel, model["kind"], model.get("params") or {})
         overrides = self._overrides()
         rules = self._rules()
         events = self.store.read("inventory_events")
@@ -705,7 +789,8 @@ class PlanningService:
         run_row = {"run_id": run_id, "created_at": now_iso(), "decision_week": 1,
                    "model_version": model["version"], "policy_version": pol["version"], "watermark": wm,
                    "status": "building", "note": f"lines={len(lines)}", "actor": actor or "",
-                   "rules_hash": self.store.table_hashes().get("rules", ""), "completed_at": ""}
+                   "rules_hash": self.store.table_hashes().get("rules", ""), "completed_at": "",
+                   "engine_version": CONSTANT.get("engine_version", "")}
         self.store.append("runs", [run_row], key="run_id")
         try:
             flat_rows, snap_rows = [], []
@@ -749,13 +834,19 @@ class PlanningService:
                 "policy_version": pol["version"], "watermark": wm,
                 "blocking": sum(1 for l in lines if l["blocking"])}
 
+    def _run_view(self, row: dict) -> dict:
+        """Annotate a run row with whether it was produced by the current engine version."""
+        out = dict(row)
+        out["stale"] = str(row.get("engine_version") or "") != str(CONSTANT.get("engine_version", ""))
+        return out
+
     def latest_run(self) -> dict | None:
         runs = [r for r in self.store.read("runs")
                 if r.get("status") not in INCOMPLETE_RUN_STATUSES and r.get("run_id")]
-        return runs[-1] if runs else None
+        return self._run_view(runs[-1]) if runs else None
 
     def list_runs(self) -> list[dict]:
-        return list(reversed(self.store.read("runs")))
+        return [self._run_view(r) for r in reversed(self.store.read("runs"))]
 
     def _run_id(self, run_id: str | None) -> str:
         if run_id:
@@ -1863,7 +1954,8 @@ class PlanningService:
             if scen_cost is not None:
                 totals["scenario_value"] += scen_cost
             if chart is None or abs(res["delta_cases"]) > chart.get("_delta", -1):
-                chart = {"sku": sku, "delta": abs(res["delta_cases"]), "weeks": [r["week"] for r in sc["ledger"]],
+                chart = {"sku": sku, "_delta": abs(res["delta_cases"]), "delta": abs(res["delta_cases"]),
+                         "weeks": [r["week"] for r in sc["ledger"]],
                          "demand": [r["demand"] for r in sc["ledger"]],
                          "closing": [r["closing"] for r in sc["ledger"]],
                          "baseline_closing": [r["closing"] for r in (line.get("ledger") or [])][:len(sc["ledger"])]}

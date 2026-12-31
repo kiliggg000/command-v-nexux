@@ -1071,7 +1071,7 @@ async function loadRuns(){
     const sel = $('runSelect');
     const cur = STATE.viewingRun;
     sel.innerHTML = '<option value="">Latest'+(latest?' ('+esc(latest)+')':'')+'</option>' +
-      STATE.runs.filter(x=>x.run_id).map(x=>`<option value="${esc(x.run_id)}">${esc(x.run_id)} · ${esc(x.status||'')} · ${esc(x.decision_week||'')} · ${esc(x.created_at||'')}</option>`).join('');
+      STATE.runs.filter(x=>x.run_id).map(x=>`<option value="${esc(x.run_id)}">${esc(x.run_id)} · ${esc(x.status||'')}${x.stale?' · stale':''} · ${esc(x.decision_week||'')} · ${esc(x.created_at||'')}</option>`).join('');
     if(cur && STATE.runs.some(x=>x.run_id===cur)) sel.value = cur; else { STATE.viewingRun=''; sel.value=''; }
     // baseline select for simulations
     const sb = $('sc-baseline'); if(sb){
@@ -1085,8 +1085,10 @@ async function loadRuns(){
 function updateReadOnlyBanner(){
   const latest = (STATE.status && STATE.status.last_run) ? STATE.status.last_run.run_id : '';
   const ro = STATE.viewingRun && STATE.viewingRun !== latest;
-  $('ro-banner').style.display = ro ? 'block' : 'none';
+  const stale = !ro && !!(STATE.status && STATE.status.last_run && STATE.status.last_run.stale);
+  $('ro-banner').style.display = (ro || stale) ? 'block' : 'none';
   if(ro) $('ro-banner').innerHTML = 'Viewing earlier run <b>'+esc(STATE.viewingRun)+'</b> — read-only. Switch Run history to <b>Latest</b> to edit, approve or recalculate.';
+  else if(stale) $('ro-banner').innerHTML = 'Latest run <b>'+esc(latest)+'</b> was produced by an older version of the planning engine — click <b>Recalculate</b> before approving or exporting.';
   $('d-readonly').style.display = ro ? 'block' : 'none';
   const lock = ro;
   ['btn-recalc'].forEach(id=>{ if($(id)) $(id).disabled = false; });

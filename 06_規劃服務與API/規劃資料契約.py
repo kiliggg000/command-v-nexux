@@ -104,10 +104,11 @@ def validate_policy_params(params: dict) -> dict:
     b = merged.get("band")
     if not isinstance(b, (int, float)) or isinstance(b, bool) or not (0 <= b < 1):
         raise ContractError("POLICY_INVALID", "band must be in [0, 1)", "band")
-    for key in ("review_weeks_default", "safety_min_weeks_default"):
+    for key, lo in (("review_weeks_default", 1), ("safety_min_weeks_default", 0)):
         v = merged.get(key)
-        if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v > 52:
-            raise ContractError("POLICY_INVALID", f"{key} must be an integer week count", key)
+        if not isinstance(v, int) or isinstance(v, bool) or v < lo or v > 52:
+            raise ContractError("POLICY_INVALID",
+                                f"{key} must be an integer in {lo}..52 (review weeks 0 breaks the ledger)", key)
     st = merged.get("service_target")
     if not isinstance(st, (int, float)) or isinstance(st, bool) or not (0 < st < 1):
         raise ContractError("POLICY_INVALID", "service_target must be in (0, 1)", "service_target")

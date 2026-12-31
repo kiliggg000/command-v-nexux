@@ -181,9 +181,59 @@ def _features(series, week, item_mean, global_mean):
                    item_mean if item_mean is not None else (global_mean or 0.0)]
 
 
+def _train_rows(series, train_end, item_mean, global_mean):
+    """Lag-complete training rows with target week <= train_end."""
+    xs, ys = [], []
+    for w in range(MA_WINDOW + 1, train_end + 1):
+        rec = series.get(w)
+        if not rec or rec.get("sales") is None:
+            continue
+        if any(series.get(w - k, {}).get("sales") is None for k in range(1, MA_WINDOW + 1)):
+            continue
+        xs.append(_features(series, w, item_mean, global_mean))
+        ys.append(float(rec["sales"]))
+    return xs, ys
+
+
+def _fit_models_for_fold(panel, train_end, item_means, global_mean, params):
+    """Fit the candidate on rows visible up to ``train_end``.
+
+    ``scope == "pooled"`` returns one model under ``"__pooled__"``; otherwise one model per SKU
+    (SKUs without enough rows are simply absent). Fit errors are swallowed (candidate unavailable
+    for that fold/SKU) and surface as an empty mapping.
+    """
+    min_rows = int(params["min_train_rows"])
+    if params["scope"] == "pooled":
+        xs, ys = [], []
+        for sku, series in panel.items():
+            x, y = _train_rows(series, train_end, item_means.get(sku), global_mean)
+            xs.extend(x)
+            ys.extend(y)
+        if len(xs) < min_rows:
+            return {}
+        try:
+            return {"__pooled__": _fit_lightgbm(xs, ys, params)}
+        except Exception:
+            return {}
+    out = {}
+    for sku, series in panel.items():
+        xs, ys = _train_rows(series, train_end, item_means.get(sku), global_mean)
+        if len(xs) < min_rows:
+            continue
+        try:
+            out[sku] = _fit_lightgbm(xs, ys, params)
+        except Exception:
+            continue
+    return out
+
+
 def _evaluate_pairs(panel: dict, folds: list, include_candidate: bool = True,
                     model_params: dict | None = None) -> dict:
-    """Walk-forward pairs per model: {model: [(sku, week, forecast, actual), ...]} and fold meta."""
+    """Walk-forward pairs per model: {model: [(sku, week, forecast, actual), ...]} and fold meta.
+
+    The candidate honours ``model_params['scope']``: ``pooled`` fits one model per fold, ``per_sku``
+    fits one model per SKU per fold (the same scope ``planning_forecast`` uses).
+    """
     candidate_ok = include_candidate and _candidate_available()
     models = {"ma4": [], "pns": []}
     if candidate_ok:
@@ -191,40 +241,18 @@ def _evaluate_pairs(panel: dict, folds: list, include_candidate: bool = True,
     fold_meta = [{"train_end": t, "validation": [v0, v1]} for t, v0, v1 in folds]
     per_fold = {name: [] for name in models}  # list of (fold_index, sku, week, f, y)
     for fi, (t, v0, v1) in enumerate(folds):
-        # training data for candidate: rows with lags and a target inside train weeks
-        train_x, train_y = [], []
-        global_vals = []
-        for series in panel.values():
-            for w, rec in series.items():
-                if w <= t and rec.get("sales") is not None:
-                    global_vals.append(float(rec["sales"]))
+        global_vals = [float(rec["sales"]) for series in panel.values() for w, rec in series.items()
+                       if w <= t and rec.get("sales") is not None]
         global_mean = sum(global_vals) / len(global_vals) if global_vals else 0.0
-        model = None
-        if candidate_ok:
-            params = _lgbm_params(model_params)
-            item_means = {}
-            for sku, series in panel.items():
-                vals = [float(r["sales"]) for w, r in series.items() if w <= t and r.get("sales") is not None]
-                item_means[sku] = sum(vals) / len(vals) if vals else None
-            for sku, series in panel.items():
-                for w in range(MA_WINDOW + 1, t + 1):
-                    rec = series.get(w)
-                    if not rec or rec.get("sales") is None:
-                        continue
-                    if any(series.get(w - k, {}).get("sales") is None for k in range(1, MA_WINDOW + 1)):
-                        continue
-                    train_x.append(_features(series, w, item_means[sku], global_mean))
-                    train_y.append(float(rec["sales"]))
-            if len(train_x) >= int(params["min_train_rows"]):
-                try:
-                    model = _fit_lightgbm(train_x, train_y, params)
-                except Exception:
-                    model = None
-        item_means_all = {}
+        item_means = {}
         for sku, series in panel.items():
             vals = [float(r["sales"]) for w, r in series.items() if w <= t and r.get("sales") is not None]
-            item_means_all[sku] = sum(vals) / len(vals) if vals else None
+            item_means[sku] = sum(vals) / len(vals) if vals else None
+        fitted = {}
+        if candidate_ok:
+            fitted = _fit_models_for_fold(panel, t, item_means, global_mean, _lgbm_params(model_params))
         for sku, series in panel.items():
+            model = (fitted.get(sku) or fitted.get("__pooled__")) if candidate_ok else None
             for w in range(v0, v1 + 1):
                 rec = series.get(w)
                 if not rec or rec.get("sales") is None:
@@ -238,7 +266,7 @@ def _evaluate_pairs(panel: dict, folds: list, include_candidate: bool = True,
                 if candidate_ok and model is not None:
                     if all(series.get(w - k, {}).get("sales") is not None for k in range(1, MA_WINDOW + 1)):
                         try:
-                            pred = float(model.predict([_features(series, w, item_means_all[sku], global_mean)])[0])
+                            pred = float(model.predict([_features(series, w, item_means.get(sku), global_mean)])[0])
                             pred = max(0.0, pred)
                             per_fold["lightgbm"].append((fi, sku, w, pred, actual))
                         except Exception:
@@ -423,31 +451,58 @@ def causal_forecast(panel: dict, decision_week: int, model_kind: str = "ma4",
     """Multi-step forecast from ``decision_week`` using only sales at weeks <= decision_week.
 
     Used by the decision backtest. MA4 is held flat at the last known 4-week mean for every future
-    week (a genuine multi-step forecast); the provided PnS forecast is not used here.
-    Returns sku -> {week: {"ai": float|None, "source": str}} for weeks decision_week..weeks.
+    week. When ``model_kind == "lightgbm"`` and the candidate is installed, a model is fitted on
+    rows visible at ``decision_week`` (one per SKU, or one pooled model when
+    ``model_params['scope'] == 'pooled'``) and predicts future weeks recursively (predictions become
+    the lags of the next step); a week the model cannot produce falls back to the flat MA4 value.
+    Returns sku -> {week: {"ai": float|None, "source": str}} for weeks 1..weeks.
     """
     out: dict[str, dict[int, dict]] = {}
+    use_lgbm = model_kind == "lightgbm" and _candidate_available()
+    fitted, known, item_means, global_mean = {}, {}, {}, 0.0
+    if use_lgbm:
+        params = _lgbm_params(model_params)
+        known = {sku: {w: rec for w, rec in series.items() if w <= decision_week}
+                 for sku, series in panel.items()}
+        vals = [float(r["sales"]) for s in known.values() for r in s.values() if r.get("sales") is not None]
+        global_mean = sum(vals) / len(vals) if vals else 0.0
+        for sku, series in known.items():
+            v = [float(r["sales"]) for r in series.values() if r.get("sales") is not None]
+            item_means[sku] = sum(v) / len(v) if v else None
+        fitted = _fit_models_for_fold(known, decision_week, item_means, global_mean, params)
     for sku, series in panel.items():
-        known = {w: rec for w, rec in series.items() if w <= decision_week}
-        vals = [float(r["sales"]) for w, r in sorted(known.items()) if r.get("sales") is not None]
-        last_vals = [float(known[w]["sales"]) for w in range(decision_week - MA_WINDOW + 1, decision_week + 1)
-                     if w in known and known[w].get("sales") is not None]
+        known_s = known.get(sku, {}) if use_lgbm else {
+            w: rec for w, rec in series.items() if w <= decision_week}
+        vals = [float(r["sales"]) for w, r in sorted(known_s.items()) if r.get("sales") is not None]
+        last_vals = [float(known_s[w]["sales"]) for w in range(decision_week - MA_WINDOW + 1, decision_week + 1)
+                     if w in known_s and known_s[w].get("sales") is not None]
         if len(last_vals) == MA_WINDOW:
             base = sum(last_vals) / float(MA_WINDOW)
         elif vals:
             base = sum(vals[-MA_WINDOW:]) / len(vals[-MA_WINDOW:])
         else:
             base = None
+        model = (fitted.get(sku) or fitted.get("__pooled__")) if use_lgbm else None
+        hist = dict(known_s)
         item = {}
         for w in range(1, weeks + 1):
             if w <= decision_week:
-                m = ma4_at(series, w) if w <= decision_week else None
+                m = ma4_at(series, w)
                 if m is None:
                     rec = series.get(w)
                     m = float(rec["forecast"]) if rec and rec.get("forecast") is not None else None
                 item[w] = {"ai": m, "source": "ma4" if m is not None else "not_estimable"}
-            else:
-                item[w] = {"ai": base, "source": "ma4_flat" if base is not None else "not_estimable"}
+                continue
+            if model is not None:
+                try:
+                    pred = max(0.0, float(model.predict(
+                        [_features(hist, w, item_means.get(sku), global_mean)])[0]))
+                    item[w] = {"ai": pred, "source": "lightgbm"}
+                    hist[w] = {"kind": "Normal", "sales": pred, "forecast": None, "asp": None, "pog": None}
+                    continue
+                except Exception:
+                    model = None
+            item[w] = {"ai": base, "source": "ma4_flat" if base is not None else "not_estimable"}
         out[sku] = item
     return out
 
