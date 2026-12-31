@@ -27,14 +27,14 @@ def _eff_week(text):
         return None
     try:
         v = float(s)
-        return int(v) if 1 <= v <= 52 else None
+        return int(v) if 1 <= v <= 53 else None
     except ValueError:
         pass
     try:
         from datetime import date
         d = date.fromisoformat(s[:10])
         wk = int(d.isocalendar()[1])
-        return wk if 1 <= wk <= 52 else None
+        return wk if 1 <= wk <= 53 else None
     except Exception:
         return None
 
@@ -203,22 +203,28 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None
         needs.append(("pallets", math.ceil(total_pallets / pallet_cap_val)))
     else:
         unchecked.append("pallets")
-    # per-SKU max cases per container: case-equivalents across the group
+    # per-SKU max cases per container: case-equivalents across the group; checked only when every
+    # ordered SKU of the group has a limit (same rule as cbm / weight / pallets)
     case_equiv = 0.0
-    cases_checked = False
+    cases_checked = bool(active)
     for e in active:
         limit = e.get("max_cases_per_container")
-        if limit:
-            cases_checked = True
-            case_equiv += e["cases"] / limit
-        else:
-            case_equiv += 1.0  # an item without a per-container rule occupies at least one share
+        if not limit:
+            cases_checked = False
+            break
+        case_equiv += e["cases"] / limit
     if cases_checked:
         checked.append("cases")
         needs.append(("cases", math.ceil(case_equiv)))
     else:
         unchecked.append("cases")
-    containers = max([n for _, n in needs] + [1 if active else 0])
+    # no checkable dimension -> container count is not assessable (never a placeholder "1")
+    if not active:
+        containers = 0
+    elif needs:
+        containers = max(n for _, n in needs)
+    else:
+        containers = None
     if has_cbm and max_cbm_val and containers:
         fill = total_cbm / (max_cbm_val * containers)
         utilisation["cbm"] = round(total_cbm / (max_cbm_val * containers), 4)
@@ -258,7 +264,7 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None
                     f"{e['sku']}: pallet CBM {pallet_cbm:g} exceeds container CBM {max_cbm_val:g}")
     return {
         "supplier": supplier, "coo": coo, "container_type": container,
-        "containers": containers if active else 0,
+        "containers": containers,
         "total_cases": total_cases, "total_cbm": round(total_cbm, 4), "total_weight": round(total_weight, 2),
         "total_pallets": total_pallets if has_pallets else None,
         "dimensions": [{"name": name, "containers": n} for name, n in needs],
@@ -385,6 +391,7 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
     events_by_sku = _event_map(events)
 
     lines = []
+    contexts = {}
     for m in master:
         sku = m["sku"]
         st = settings.get(sku, {})
@@ -544,7 +551,7 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
                     mov_status = "met"
                 rule_ids.append(mov_rule.rule_id)
         elif mov_rule:
-            mov_status = "met"
+            mov_status = "not_applicable"
 
         if delisted:
             if cases > 0:
@@ -681,14 +688,18 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             "lead_source": lead_source, "case_pack_source": case_pack_source,
             "rule_ids": rule_ids, "group_topup_cases": 0,
         })
+        contexts[sku] = {"f": f, "stock": stock, "reserved": reserved, "lead_days": lead_days,
+                         "review_weeks": review_weeks, "safety_weeks": safety_weeks, "case_pack": case_pack,
+                         "receipts": receipts, "decision_week": decision_week}
 
-    _apply_groups(lines, rules, policy, container_type, specs)
+    _apply_groups(lines, rules, policy, container_type, specs, contexts, band)
     return lines
 
 
-def _apply_groups(lines, rules, policy, container_type, specs=None):
+def _apply_groups(lines, rules, policy, container_type, specs=None, contexts=None, band=0.2):
     rates = policy.get("rates", {}) or {}
     allow_topup = bool(policy.get("allow_group_topup", False))
+    by_sku = {l["sku"]: l for l in lines}
     groups = {}
     for line in lines:
         groups.setdefault(line["group_key"], []).append(line)
@@ -719,6 +730,7 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
             return tc, tv
 
         total_cases, total_value = totals()
+        topped = set()
         if total_cases > 0:
             g_moq = rules.get("moq", supplier=supplier, coo=coo, week=week,
                               scopes=("supplier_coo", "supplier", "global"))
@@ -730,7 +742,7 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
                 add = int(math.ceil(g_moq.value - total_cases - 1e-9))
                 target["cases"] += add
                 target["group_topup_cases"] = target.get("group_topup_cases", 0) + add
-                _refresh_after_topup(target, rates)
+                topped.add(target["sku"])
                 total_cases, total_value = totals()
             if allow_topup and g_mov and total_value < g_mov.value:
                 priced = [m for m in active_members if (m.get("wac") or 0) > 0]
@@ -741,15 +753,18 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
                     if add > 0:
                         target["cases"] += add
                         target["group_topup_cases"] = target.get("group_topup_cases", 0) + add
-                        _refresh_after_topup(target, rates)
+                        topped.add(target["sku"])
                         total_cases, total_value = totals()
+            # a top-up changed the order quantity: rebuild that line's ledger, band ledger,
+            # shortage/empty alerts and cost components with the final quantity
+            for s in topped:
+                _rebuild_after_topup(by_sku[s], (contexts or {}).get(s) or {}, rates, band)
             reasons = []
             if g_moq and total_cases < g_moq.value:
                 reasons.append(f"group MOQ {g_moq.value:g} cases not met ({total_cases} cases)")
             if g_mov and total_value < g_mov.value:
                 missing_wac = [m["sku"] for m in active_members if not (m.get("wac") or 0) > 0]
                 if missing_wac:
-                    alerts = json.loads(members[0]["alerts"])
                     msg = (f"group MOV {g_mov.value:g} cannot be assessed: WAC missing for "
                            f"{', '.join(missing_wac[:5])}")
                     for m in members:
@@ -822,15 +837,76 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
                     _set_cost(m, "handling", total_handling * share)
 
 
-def _refresh_after_topup(m, rates):
-    """Recompute quantities and purchase/waste cost after a group top-up changed the cases."""
-    m["final_cases"] = m["cases"]
-    m["final_units"] = m["cases"] * (m["case_pack"] or 0)
-    detail = _cost_detail(m)
-    if m.get("wac") is not None and rates.get("purchase", True):
-        detail["purchase"] = m["cases"] * (m["case_pack"] or 0) * m["wac"]
+def _rebuild_after_topup(line, ctx, rates, band):
+    """Rebuild ledger, band ledger, shortage/empty alerts and cost after a group top-up.
+
+    ``ctx`` holds the inputs compute_plan used for this line (forecast vector, stock, lead/review/
+    safety weeks, case pack, receipts, decision week). Only the two ledger-derived alerts (EMPTY,
+    OOS_RISK) are refreshed; every other alert is kept.
+    """
+    f = ctx.get("f")
+    if f is None:
+        return
+    stock, reserved = ctx.get("stock", 0.0), ctx.get("reserved", 0.0)
+    lead_days, review = ctx.get("lead_days", 7.0), ctx.get("review_weeks", 2)
+    safety, pack = ctx.get("safety_weeks", 1), ctx.get("case_pack", 1)
+    dw = int(ctx.get("decision_week", 1))
+    lead_weeks = int(line.get("lead_weeks") or 0)
+    cases = int(line["cases"])
+    receipts2 = list(ctx.get("receipts") or [])
+    if cases > 0 and dw + lead_weeks <= 52:
+        receipts2.append(("NEW", "PO", "预计", dw + lead_weeks, cases * pack))
+    try:
+        full = core.plan(f, stock, reserved, lead_days, review, safety, 0, pack, receipts2,
+                         start_week=dw, horizon_weeks=52, lost_sales=True)
+    except ValueError:
+        return
+    line["ledger"] = [{"week": r["周"], "opening": round(r["期初"], 2), "arrival": round(r["到货"], 2),
+                       "demand": round(r["需求"], 2), "closing": round(r["期末"], 2), "lost": round(r["流失"], 2)}
+                      for r in full["明细"]]
+    first_empty, total_lost, holding_units = None, 0.0, 0.0
+    for row in full["明细"]:
+        if first_empty is None and row["期末"] <= 0 and row["需求"] > 0:
+            first_empty = row["周"]
+        total_lost += row["流失"]
+        holding_units += row["期末"]
+    line["first_empty_week"] = first_empty
+    alerts = [a for a in json.loads(line["alerts"]) if a["code"] not in ("EMPTY", "OOS_RISK")]
+    if first_empty is not None:
+        alerts.append({"code": "EMPTY", "blocking": False,
+                       "message": f"{line['sku']}: Stock reaches zero at week {first_empty} under agreed demand"})
+    band_first = None
+    exposure_end = min(52, dw + lead_weeks + int(review) - 1)
+    try:
+        f_up = {w: (1.0 + band) * f[w] for w in range(1, 53)}
+        full_up = core.plan(f_up, stock, reserved, lead_days, review, safety, 0, pack, receipts2,
+                            start_week=dw, horizon_weeks=52, lost_sales=True)
+        for row in full_up["明细"]:
+            if dw <= row["周"] <= exposure_end and row["流失"] > 0:
+                band_first = row["周"]
+                break
+    except ValueError:
+        pass
+    line["band_first_shortage_week"] = band_first
+    if band_first is not None:
+        alerts.append({"code": "OOS_RISK", "blocking": True,
+                       "message": f"{line['sku']}: Upper-band demand (+{band:.0%}) loses sales at week "
+                                  f"{band_first} inside the L+R exposure window (weeks {dw}-{exposure_end})"})
+    alerts = _dedupe_alerts(alerts)
+    line["alerts"] = json.dumps(alerts, ensure_ascii=False)
+    line["blocking"] = int(any(a["blocking"] for a in alerts))
+    detail = _cost_detail(line)
+    wac = line.get("wac")
+    if wac is not None and rates.get("purchase", True):
+        detail["purchase"] = cases * pack * wac
+    if rates.get("holding_per_unit_week") is not None and wac is not None:
+        detail["holding"] = holding_units * float(rates["holding_per_unit_week"])
+    if rates.get("shortage_per_unit_week") is not None:
+        detail["shortage"] = total_lost * float(rates["shortage_per_unit_week"])
     if rates.get("waste_per_unit") is not None:
-        detail["waste"] = m["cases"] * (m["case_pack"] or 0) * float(rates["waste_per_unit"])
-    m["cost_detail"] = json.dumps({k: (None if v is None else round(float(v), 2)) for k, v in detail.items()})
+        detail["waste"] = cases * pack * float(rates["waste_per_unit"])
+    line["cost_detail"] = json.dumps({k: (None if v is None else round(float(v), 2)) for k, v in detail.items()})
     vals = [float(v) for v in detail.values() if v is not None]
-    m["cost_total"] = round(sum(vals), 2) if vals else None
+    line["cost_total"] = round(sum(vals), 2) if vals else None
+    line["final_cases"] = cases
+    line["final_units"] = cases * pack

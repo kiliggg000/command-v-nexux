@@ -363,3 +363,168 @@ def test_m12_runs_carry_an_engine_version_and_stale_runs_are_flagged(tmp_path):
     assert svc.latest_run()["stale"] is True
     assert svc.status()["last_run"]["stale"] is True
     assert next(r for r in svc.list_runs() if r["run_id"] == run_id)["stale"] is True
+
+
+# ================================================================ batch 2 (M3, M4, M7, M13, H3 bulk, L*)
+def test_m3_containers_is_none_when_no_dimension_can_be_checked():
+    pg = replenish.plan_group([{"sku": "X", "cases": 5000, "supplier": "S", "coo": "C"}], RuleBook([]), "20ft")
+    assert pg["containers"] is None and "cases" in pg["unchecked"] and pg["fill_rate"] is None
+    rules = RuleBook([RuleRecord(rule_id="c1", rule_type="max_cases_per_container", scope_type="sku",
+                                 value=100, unit="cases", sku="X", container="20ft")])
+    pg2 = replenish.plan_group([{"sku": "X", "cases": 1500, "supplier": "S", "coo": "C", "max_cases_per_container": 100}],
+                               rules, "20ft")
+    assert pg2["containers"] == 15
+
+
+def test_m4_cases_dimension_requires_a_limit_for_every_sku():
+    rules = RuleBook([RuleRecord(rule_id="c1", rule_type="max_cases_per_container", scope_type="sku",
+                                 value=1000, unit="cases", sku="A", container="20ft")])
+    entries = [{"sku": "A", "cases": 100, "supplier": "S", "coo": "C", "max_cases_per_container": 1000},
+               {"sku": "B", "cases": 5000, "supplier": "S", "coo": "C", "max_cases_per_container": None}]
+    pg = replenish.plan_group(entries, rules, "20ft")
+    assert "cases" in pg["unchecked"] and "cases" not in pg["checked"] and pg["containers"] is None
+
+
+def test_m7_group_topup_recomputes_ledger_and_costs():
+    pol = validate_policy_params({**copy.deepcopy(DEFAULT_POLICY_PARAMS), "allow_group_topup": True})
+    m = {"sku": "A2", "supplier": "SUP1", "coo": "China", "brand": "B1", "lead_days": 14, "case_pack": 5}
+    fc = {"A2": {w: {"ai": 20.0, "source": "ma4"} for w in range(1, 53)}}
+    rules = RuleBook([RuleRecord(rule_id="g1", rule_type="moq", scope_type="supplier_coo", value=50, unit="cases",
+                                 supplier="SUP1", coo="China")])
+    line = replenish.compute_plan([m], {"A2": {"stock": 0, "review_weeks": 2, "safety_min_weeks": 1, "wac": 5.0}},
+                                  fc, {}, rules, pol, [])[0]
+    assert line["cases"] == 50 and line["group_topup_cases"] == 30 and line["final_units"] == 250
+    arrivals = [(r["week"], r["arrival"]) for r in line["ledger"] if r["arrival"] > 0]
+    assert arrivals and arrivals[0][1] == 250
+    assert json.loads(line["cost_detail"])["purchase"] == 1250.0 and line["cost_total"] == 1250.0
+
+
+def test_m13_what_if_baseline_uses_run_forecast_and_run_policy(tmp_path):
+    from 規劃應用服務 import PlanningService
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    svc.update_settings("A2", {"stock": 2600, "wac": 10.0}, actor="t", reason="stock")
+    svc.create_plan()
+    svc.save_override({"sku": "A2", "week": 3, "value": 9000, "reason": "promo", "actor": "p"})
+    run2 = svc.create_plan()["run_id"]
+    res = svc.what_if(run2, "A2", {})
+    assert res["delta_cases"] == 0 and res["baseline"]["cases"] == res["scenario"]["cases"]
+    sc = svc.save_scenario({"name": "noop", "scope": {"type": "sku", "sku": "A2"}, "config": {"baseline_run": run2}})
+    out = svc.run_scenario(sc["scenario_id"])
+    assert out["totals"]["delta_cases"] == 0
+    p2 = svc.create_policy({"band": 0.35, "name": "wider"}, actor="t", note="t")
+    svc._activate_policy(p2["version"])
+    res2 = svc.what_if(run2, "A2", {})
+    assert res2["delta_cases"] == 0 and res2["policy_version"] == "P1"
+
+
+def test_h3_bulk_stock_entry_confirms_many_skus(tmp_path):
+    from 規劃應用服務 import PlanningService
+    from 規劃API import create_app
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    svc.create_plan("t")
+    out = svc.bulk_stock("sku,stock,reserved,wac\nA1,13680,0,5\nA2,2600,,\nB9,10,,\nA1,bad,,\n",
+                         actor="p", reason="opening stock")
+    assert out["updated"] == 2 and {s["sku"] for s in out["skipped"]} == {"B9", "A1"}
+    s1 = svc.sku_state.get_settings("A1")
+    assert s1["stock"] == 13680.0 and s1["wac"] == 5.0 and s1["stock_confirmed"] is True
+    assert s1["stock_source"] == "imported"
+    assert svc.sku_state.get_settings("A2")["stock_confirmed"] is True
+    assert svc.sku_state.get_settings("B1")["stock_confirmed"] is False
+    c = create_app(svc.data_dir, source_dirs=[str(tmp_path)]).test_client()
+    r = c.post("/api/skus/stock/bulk", json={"rows": [{"sku": "B1", "stock": 2000}], "actor": "p", "reason": "stock"})
+    assert r.status_code == 200 and r.get_json()["updated"] == 1
+    r = c.post("/api/skus/stock/bulk", json={"rows": [{"sku": "B1", "stock": 1}], "actor": "", "reason": ""})
+    assert r.status_code == 422
+
+
+def test_l1_new_order_week_uses_the_arrival_week_for_later_start_weeks():
+    out = __import__("補貨計算審計版").plan([10.0] * 52, 0, 0, 7, 1, 1, 0, 10, [], start_week=10,
+                                          horizon_weeks=52, lost_sales=True)
+    rows = out["明细"]
+    assert out["建议箱"] == 3
+    assert rows[0]["周"] == 10 and rows[0]["含新单"] == 0.0  # order placed week 10 arrives week 11
+    assert rows[1]["周"] == 11 and rows[1]["含新单"] == 30.0
+
+
+def test_l2_iso_week_53_dates_are_accepted():
+    from 補貨決策服務 import _eff_week
+    assert _eff_week("2026-12-31") == 53 and _eff_week("2027-01-03") == 53
+    assert _eff_week("2026-12-27") == 52 and _eff_week("") is None and _eff_week("abc") is None
+
+
+def test_l3_sku_detail_lists_global_rules_and_uses_the_effective_master(tmp_path):
+    from 規劃應用服務 import PlanningService
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    svc.create_plan("t")
+    svc.store.append("rules", [RuleRecord(rule_id="glob-1", rule_type="moq", scope_type="global", value=10,
+                                          unit="cases", status="confirmed").to_dict()], key="rule_id")
+    svc.store.append("rules", [RuleRecord(rule_id="sup9-1", rule_type="max_cases_per_container", scope_type="supplier",
+                                          value=900, unit="cases", supplier="SUP9", container="20ft",
+                                          status="confirmed").to_dict()], key="rule_id")
+    svc.save_master_override("A1", {"supplier": "SUP9"}, actor="p", reason="supplier change")
+    ids = {r["rule_id"] for r in svc.sku_detail("A1")["rules"]}
+    assert "glob-1" in ids and "sup9-1" in ids
+    svc.disable_rule("glob-1", actor="p")
+    assert "glob-1" not in {r["rule_id"] for r in svc.sku_detail("A1")["rules"]}
+
+
+def test_l4_backup_ids_cannot_escape_the_backup_folder(tmp_path):
+    from 規劃應用服務 import PlanningService
+    from 本地CSV儲存庫 import StoreError
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    evil = tmp_path / "evil"
+    evil.mkdir()
+    (evil / "backup.json").write_text(json.dumps({"backup_id": "x", "files": {}}), encoding="utf-8")
+    with pytest.raises(StoreError):
+        svc.preview_restore("..\\..\\evil")
+    with pytest.raises(StoreError):
+        svc.store.verify_backup("..\\..\\evil")
+
+
+def test_l5_split_number_unit_handles_currency_prefix():
+    from 規劃共用工具 import split_number_unit
+    assert split_number_unit("$170") == (170.0, "")
+    assert split_number_unit("170 Cases") == (170.0, "Cases")
+
+
+def test_l6_zero_order_line_reports_mov_not_applicable():
+    pol = validate_policy_params(copy.deepcopy(DEFAULT_POLICY_PARAMS))
+    m = {"sku": "A2", "supplier": "SUP1", "coo": "China", "brand": "B1", "lead_days": 14, "case_pack": 5}
+    fc = {"A2": {w: {"ai": 100.0, "source": "ma4"} for w in range(1, 53)}}
+    rules = RuleBook([RuleRecord(rule_id="mv1", rule_type="mov", scope_type="brand", value=30000, unit="hkd",
+                                 brand="B1")])
+    line = replenish.compute_plan([m], {"A2": {"stock": 100000, "review_weeks": 2, "safety_min_weeks": 1,
+                                               "wac": 5.0}}, fc, {}, rules, pol, [])[0]
+    assert line["cases"] == 0 and line["mov_status"] == "not_applicable"
+
+
+def test_l7_impossible_forecast_split_is_an_error(tmp_path):
+    from 規劃應用服務 import PlanningService
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    with pytest.raises(ContractError) as exc:
+        svc.evaluate_forecast(split={"first_decision_week": 52, "step": 4, "validation_weeks": 4})
+    assert exc.value.code == "EVALUATION_INVALID"
+
+
+def test_l13_what_if_lead_weeks_tags_the_override(tmp_path):
+    from 規劃應用服務 import PlanningService
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    svc.update_settings("A2", {"stock": 2600}, actor="t", reason="stock")
+    run_id = svc.create_plan()["run_id"]
+    res = svc.what_if(run_id, "A2", {"lead_weeks": 4})
+    assert res["scenario"]["lead_source"] == "override" and res["scenario"]["lead_weeks"] == 4
+
+
+def test_l14_real_orders_accepts_case_columns_with_extra_words(tmp_path):
+    from 規劃應用服務 import PlanningService
+    svc = PlanningService(str(tmp_path / "data"), source_dirs=[str(tmp_path)])
+    _import(svc, make_workbook(str(tmp_path / "wb.xlsx")))
+    path = str(tmp_path / "orders.xlsx")
+    write_xlsx(path, [("Orders", [["SKU", "Week", "Total Cases"], ["A1", 10, 5], ["A2", 12, 7]])])
+    out = svc.import_real_orders(path, actor="t")
+    assert out["rows"] == 2 and out["cases"] == 12

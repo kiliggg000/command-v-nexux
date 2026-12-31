@@ -732,6 +732,17 @@ details.legendbox dd{margin:0 0 4px 0}
       <p class="muted">Restoring first creates a safety backup of the current state, then replaces the tables present in the backup and removes
         tables absent from it. <b>Restore</b> opens a preview of what will change before anything is written.</p>
     </div>
+    <div class="card">
+      <h2>9 · Bulk opening stock (confirms stock for many SKUs)</h2>
+      <p class="muted">Paste rows as <code>SKU,stock[,reserved[,wac]]</code> — one per line, optional header. A stock figure confirms the
+        SKU (stock source becomes <i>imported</i>); unknown SKUs or bad numbers are skipped and reported. Click <b>Recalculate</b> afterwards.</p>
+      <textarea id="bulk-stock" spellcheck="false" placeholder="A1,13680,0,5&#10;A2,2600"></textarea>
+      <div class="row" style="margin-top:6px">
+        <label class="field"><span class="lbl">Reason</span><input id="bulk-stock-reason" value="opening stock import"></label>
+        <button class="btn secondary" onclick="applyBulkStock()">Apply bulk stock</button>
+        <span class="muted" id="bulk-stock-msg"></span>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -2481,6 +2492,17 @@ async function createBackup(){
 }
 async function verifyBackup(id){
   try{const r=await api(`/api/backups/${encodeURIComponent(id)}/verify`,{method:'POST',body:'{}'}); showOk(r.ok?`Backup ${id} verified (${r.files} files)`:`Backup ${id} failed verification: `+JSON.stringify(r.problems));}catch(e){showErr(e);}
+}
+async function applyBulkStock(){
+  try{
+    clearMsg();
+    const text = $('bulk-stock').value.trim();
+    if(!text){ showErr(new Error('Paste rows first: SKU,stock[,reserved[,wac]] one per line.')); return; }
+    const r = await api('/api/skus/stock/bulk',{method:'POST',body:JSON.stringify({rows:text, actor:'planner', reason:$('bulk-stock-reason').value||'bulk stock entry'})});
+    $('bulk-stock-msg').textContent = `Updated ${r.updated} SKU(s)`+(r.skipped.length?`, skipped ${r.skipped.length}`:'')+'. Click Recalculate to rebuild the plan.';
+    if(r.skipped.length) showErr(new Error('Skipped rows: '+r.skipped.slice(0,6).map(x=>`${x.sku} (${x.reason})`).join('; ')));
+    await loadStatus();
+  }catch(e){showErr(e);}
 }
 async function previewRestore(id){
   try{

@@ -9,6 +9,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 from datetime import datetime, timezone
 
@@ -111,7 +112,11 @@ class CsvStore:
     def _ensure_root(self, target: str) -> None:
         real_root = os.path.realpath(self.root)
         real_target = os.path.realpath(target)
-        if os.path.commonpath([real_root, real_target]) != real_root:
+        try:
+            inside = os.path.commonpath([real_root, real_target]) == real_root
+        except ValueError:  # different drives on Windows
+            inside = False
+        if not inside:
             raise StoreError("PATH_OUT_OF_BOUNDS", "path escapes the data directory")
 
     # ------------------------------------------------------------ read/write
@@ -227,8 +232,14 @@ class CsvStore:
                 out.append(m)
         return out
 
+    def backup_dir(self, backup_id: str) -> str:
+        """Validated backup folder: ids are `backup_<UTC timestamp>Z`; anything else is rejected."""
+        if not isinstance(backup_id, str) or not re.fullmatch(r"backup_\d{8}T\d{6}\d+Z", backup_id):
+            raise StoreError("BACKUP_NOT_FOUND", f"backup {backup_id} not found")
+        return os.path.join(self.backups_dir(), backup_id)
+
     def verify_backup(self, backup_id: str) -> dict:
-        dest = os.path.join(self.backups_dir(), backup_id)
+        dest = self.backup_dir(backup_id)
         manifest = read_json(os.path.join(dest, "backup.json"))
         if not manifest:
             raise StoreError("BACKUP_NOT_FOUND", f"backup {backup_id} not found")
@@ -243,7 +254,7 @@ class CsvStore:
                 "files": len(manifest.get("files", {})), "watermark": manifest.get("watermark", "")}
 
     def restore_backup(self, backup_id: str) -> dict:
-        dest = os.path.join(self.backups_dir(), backup_id)
+        dest = self.backup_dir(backup_id)
         manifest = read_json(os.path.join(dest, "backup.json"))
         if not manifest:
             raise StoreError("BACKUP_NOT_FOUND", f"backup {backup_id} not found")
@@ -258,7 +269,8 @@ class CsvStore:
             fname = f"{table}.csv"
             target = self.path(table)
             if fname in backup_files:
-                atomic_write_bytes(target, open(os.path.join(dest, fname), "rb").read())
+                with open(os.path.join(dest, fname), "rb") as fh:
+                    atomic_write_bytes(target, fh.read())
             elif os.path.exists(target):
                 os.unlink(target)
         self._rebuild_manifest()

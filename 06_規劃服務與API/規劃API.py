@@ -53,6 +53,7 @@ ERROR_STATUS = {
     "SCENARIO_INVALID": 422,
     "ORDERS_EMPTY": 422,
     "MODEL_UNAVAILABLE": 422,
+    "STOCK_INVALID": 422,
 }
 
 
@@ -128,6 +129,11 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
     @app.get("/api/skus/<sku>")
     def api_sku(sku):
         return jsonify(svc.sku_detail(sku, request.args.get("run_id") or None))
+
+    @app.post("/api/skus/stock/bulk")
+    def api_bulk_stock():
+        body = request.get_json(silent=True) or {}
+        return jsonify(svc.bulk_stock(body.get("rows"), body.get("actor", ""), body.get("reason", "")))
 
     @app.put("/api/skus/<sku>/settings")
     def api_settings(sku):

@@ -90,7 +90,7 @@ def split_number_unit(value):
     number = parse_number(text)
     if number is None:
         return None, text
-    rest = text
+    rest = text.lstrip("$ \t")
     # remove the numeric prefix
     idx = 0
     while idx < len(rest) and (rest[idx].isdigit() or rest[idx] in ",.+-"):

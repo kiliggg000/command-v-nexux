@@ -5,6 +5,7 @@ Stock is simulated unless imported/confirmed; approvals never create stock event
 
 from __future__ import annotations
 
+import math
 import uuid
 
 from 本地CSV儲存庫 import CsvStore
@@ -146,6 +147,70 @@ class SkuStateService:
         if sku:
             rows = [r for r in rows if r.get("sku") == sku]
         return rows
+
+    def bulk_update_stock(self, rows: list[dict], actor: str, reason: str) -> dict:
+        """Set opening stock (and optionally reserved / WAC) for many SKUs in one table write.
+
+        Entering a stock figure confirms it (`stock_confirmed=True`, `stock_source="imported"`).
+        Rows with an unknown SKU or an invalid number are skipped and reported, never written.
+        """
+        if not str(actor or "").strip() or not str(reason or "").strip():
+            raise ContractError("REASON_REQUIRED", "bulk stock update requires actor and reason", "reason")
+        all_s = self.all_settings()
+        updated, skipped = [], []
+        for raw in rows or []:
+            sku = str((raw or {}).get("sku") or "").strip()
+            cur = all_s.get(sku)
+            if cur is None:
+                skipped.append({"sku": sku, "reason": "unknown SKU"})
+                continue
+            try:
+                stock = float(raw.get("stock"))
+            except (TypeError, ValueError):
+                skipped.append({"sku": sku, "reason": "stock must be a number"})
+                continue
+            if not math.isfinite(stock) or stock < 0:
+                skipped.append({"sku": sku, "reason": "stock must be a non-negative number"})
+                continue
+            merged = dict(cur)
+            merged["stock"] = stock
+            bad = None
+            for key in ("reserved", "wac"):
+                if raw.get(key) in (None, ""):
+                    continue
+                try:
+                    v = float(raw[key])
+                except (TypeError, ValueError):
+                    bad = f"{key} must be a number"
+                    break
+                if not math.isfinite(v) or v < 0:
+                    bad = f"{key} must be a non-negative number"
+                    break
+                if key == "reserved" and v > stock:
+                    bad = "reserved cannot exceed stock"
+                    break
+                merged[key] = v
+            if bad:
+                skipped.append({"sku": sku, "reason": bad})
+                continue
+            merged["stock_confirmed"] = True
+            merged["stock_source"] = str(raw.get("source") or "imported")
+            merged["updated_at"] = now_iso()
+            merged["updated_by"] = actor
+            merged["reason"] = reason
+            try:
+                validate_settings(SkuSettings(
+                    sku=sku, review_weeks=merged["review_weeks"], safety_min_weeks=merged["safety_min_weeks"],
+                    decision_week=merged["decision_week"], stock=merged["stock"], reserved=merged["reserved"],
+                    wac=merged["wac"], stock_confirmed=True))
+            except ContractError as exc:
+                skipped.append({"sku": sku, "reason": exc.message})
+                continue
+            all_s[sku] = merged
+            updated.append(sku)
+        if updated:
+            self.store.write("sku_settings", [_settings_to_row(s) for s in all_s.values()])
+        return {"updated": len(updated), "skus": updated[:100], "skipped": skipped}
 
     def add_event(self, payload: dict) -> dict:
         sku = str(payload.get("sku", "")).strip()

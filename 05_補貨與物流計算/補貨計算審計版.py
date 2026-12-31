@@ -108,7 +108,7 @@ def plan(
                 到货=float(arrivals),
                 需求=float(d),
                 期末=float(closing),
-                含新单=float(closing + (Decimal(str(final)) * Decimal(str(pack)) if w > lead else 0)),
+                含新单=float(closing + (Decimal(str(final)) * Decimal(str(pack)) if w >= start_week + lead else 0)),
                 流失=float(lost),
             )
         )

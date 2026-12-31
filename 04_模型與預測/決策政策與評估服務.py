@@ -49,7 +49,6 @@ def scenario_oos(line: dict, params: dict) -> dict:
     R = int(line["review_weeks"])
     dw = int(line["decision_week"])
     available = float(line.get("available") or 0)
-    inbound = {}
     # timely inbound already summed in the line; model it at window start for the scenario check
     supply_at_start = available + float(line.get("timely_inbound") or 0)
     order_units = float(line.get("cases") or 0) * float(line.get("case_pack") or 0)
@@ -100,6 +99,7 @@ def what_if(line: dict, master_row: dict, base_settings: dict, base_forecast: di
     master = dict(master_row)
     if changes.get("lead_weeks") not in (None, ""):
         master["lead_days"] = float(changes["lead_weeks"]) * 7
+        master["master_override"] = "1"
     lines = replenish.compute_plan([master], {master["sku"]: settings}, {master["sku"]: forecast},
                                    {master["sku"]: overrides} if overrides else {}, rules, policy, events,
                                    specs=specs)
@@ -116,7 +116,8 @@ def what_if(line: dict, master_row: dict, base_settings: dict, base_forecast: di
                      "alerts": _as_json(result["alerts"], []), "container_plan": plan,
                      "cost_total": result.get("cost_total"), "raw_indent": result["raw_indent"],
                      "first_shortage_week": result["first_shortage_week"],
-                     "first_empty_week": result["first_empty_week"], "ledger": result["ledger"]},
+                     "first_empty_week": result["first_empty_week"], "ledger": result["ledger"],
+                     "lead_source": result.get("lead_source", ""), "lead_weeks": result.get("lead_weeks")},
         "delta_cases": result["cases"] - line["cases"],
         "risk_baseline": scenario_oos(line, policy),
         "risk_scenario": scenario_oos(result, policy),

@@ -970,11 +970,15 @@ class PlanningService:
         rules = self.store.read("rules")
         m = master[sku]
         effective = next((x for x in self._effective_master() if x["sku"] == sku), m)
-        applicable = [r for r in rules if (
-            r.get("sku") == sku or (r.get("brand") and r.get("brand") == m.get("brand") and r.get("scope_type") == "brand")
-            or (r.get("scope_type") == "supplier" and r.get("supplier") == m.get("supplier"))
-            or (r.get("scope_type") == "supplier_coo" and r.get("supplier") == m.get("supplier")
-                and (not r.get("coo") or str(r.get("coo")).lower() == str(m.get("coo", "")).lower()))
+        # rules that currently apply to this SKU: active only, matched against the override-applied
+        # master (so a supplier/COO override is reflected), including global-scope rules
+        applicable = [r for r in rules if r.get("status") not in ("superseded", "disabled") and (
+            (r.get("scope_type") == "sku" and r.get("sku") == sku)
+            or (r.get("scope_type") == "brand" and r.get("brand") and r.get("brand") == effective.get("brand"))
+            or (r.get("scope_type") == "supplier" and r.get("supplier") == effective.get("supplier"))
+            or (r.get("scope_type") == "supplier_coo" and r.get("supplier") == effective.get("supplier")
+                and (not r.get("coo") or str(r.get("coo")).lower() == str(effective.get("coo", "")).lower()))
+            or r.get("scope_type") == "global"
         )]
         model = self.active_model()
         pol = self.active_policy()
@@ -1049,6 +1053,18 @@ class PlanningService:
         return target
 
     # ------------------------------------------------------------ what-if
+    def _run_policy(self, run_id: str) -> tuple[str, dict]:
+        """Policy version + params the run was calculated with (falls back to the active policy)."""
+        row = next((r for r in self.store.read("runs") if r.get("run_id") == run_id), None)
+        version = (row or {}).get("policy_version") or ""
+        if version:
+            try:
+                return self._policy_params(version)
+            except ContractError:
+                pass
+        pol = self.active_policy()
+        return pol["version"], pol["params"]
+
     def what_if(self, run_id: str, sku: str, changes: dict) -> dict:
         run_id = self._run_id(run_id)
         master = {m["sku"]: m for m in self._effective_master()}
@@ -1059,18 +1075,46 @@ class PlanningService:
             raise ContractError("SKU_NOT_FOUND", f"SKU {sku} not in run {run_id}", "sku")
         line = lines[sku]
         settings = self.sku_state.get_settings(sku)
-        base_forecast = {int(w): {"ai": v, "source": "run"} for w, v in line["forecast_ai"].items()}
+        # baseline = the run's final (override-applied) forecast, so an unchanged what-if gives delta 0
+        base_forecast = {int(w): {"ai": v, "source": "run"} for w, v in (line.get("forecast") or {}).items()}
         if not base_forecast:
-            base_forecast = {int(w): {"ai": v, "source": "run"} for w, v in line["forecast"].items()}
-        pol = self.active_policy()
+            base_forecast = {int(w): {"ai": v, "source": "run"} for w, v in (line.get("forecast_ai") or {}).items()}
+        pol_version, pol_params = self._run_policy(run_id)
         group_members = [s for s, l in lines.items() if l["group_key"] == line["group_key"] and s != sku]
         changes = dict(changes or {})
         changes["_group_members"] = group_members
-        res = policy_mod.what_if(line, master[sku], settings, base_forecast, self._rules(), pol["params"],
+        res = policy_mod.what_if(line, master[sku], settings, base_forecast, self._rules(), pol_params,
                                  self.store.read("inventory_events"), changes, specs=self.container_specs())
         res["run_id"] = run_id
-        res["policy_version"] = pol["version"]
+        res["policy_version"] = pol_version
         return res
+
+    def bulk_stock(self, rows, actor: str = "", reason: str = "") -> dict:
+        """Set opening stock for many SKUs in one write.
+
+        ``rows`` is a list of {sku, stock, reserved?, wac?, source?} or CSV/TSV text with one row per
+        line (``sku,stock[,reserved[,wac]]``, optional header). Entering stock confirms it.
+        """
+        if isinstance(rows, str):
+            parsed = []
+            for i, line in enumerate(rows.splitlines()):
+                if not line.strip():
+                    continue
+                parts = [p.strip() for p in line.replace("\t", ",").replace(";", ",").split(",")]
+                if i == 0 and parts and parts[0].lower() == "sku":
+                    continue
+                if not parts or not parts[0]:
+                    continue
+                rec = {"sku": parts[0], "stock": parts[1] if len(parts) > 1 else ""}
+                if len(parts) > 2:
+                    rec["reserved"] = parts[2]
+                if len(parts) > 3:
+                    rec["wac"] = parts[3]
+                parsed.append(rec)
+            rows = parsed
+        if not isinstance(rows, list) or not rows:
+            raise ContractError("STOCK_INVALID", "rows must be a non-empty list of {sku, stock}", "rows")
+        return self.sku_state.bulk_update_stock(rows, actor, reason)
 
     # ------------------------------------------------------------ approval
     def approve(self, run_id: str, sku: str, payload: dict) -> dict:
@@ -1429,6 +1473,10 @@ class PlanningService:
             brand_of = self._brand_of()
             wf = forecast_mod.walk_forward(panel, band=band, folds=split, model_params=model["params"],
                                            brand_of=brand_of)
+            if not wf.get("folds"):
+                raise ContractError("EVALUATION_INVALID",
+                                    "no valid walk-forward folds for this split (need at least one validation "
+                                    "window inside weeks 1..52)", "split")
             cal = forecast_mod.calibrate_band(panel, band=band,
                                               target=float(pol["params"].get("service_target", 0.95)),
                                               min_samples=int(pol["params"].get("min_calibration_samples", 30)),
@@ -1695,6 +1743,10 @@ class PlanningService:
                 ci = find("sku", "item", "item code")
                 wi = find("week")
                 qi = find("cases", "case", "order cases", "cases (order)")
+                if qi is None:
+                    qi = next((idx for idx, c in enumerate(cells) if "case" in c), None)
+                if ci is None or wi is None or qi is None:
+                    break
                 for row in rows[hi + 1:]:
                     if not any(str(c).strip() for c in row if c is not None):
                         continue
@@ -1890,8 +1942,8 @@ class PlanningService:
         master = {m["sku"]: m for m in self._effective_master()}
         settings_all = self.sku_state.all_settings()
         rules = self._rules()
-        pol = self.active_policy()
-        params = json.loads(json.dumps(pol["params"]))
+        pol_version, run_params = self._run_policy(run_id)
+        params = json.loads(json.dumps(run_params))
         for key, val in (config.get("costs") or {}).items():
             if key in params["rates"] and val not in (None, ""):
                 params["rates"][key] = float(val)
@@ -1919,9 +1971,9 @@ class PlanningService:
             line = lines.get(sku)
             if not line or sku not in master:
                 continue
-            base_fc = {int(w): {"ai": v, "source": "run"} for w, v in (line.get("forecast_ai") or {}).items()}
+            base_fc = {int(w): {"ai": v, "source": "run"} for w, v in (line.get("forecast") or {}).items()}
             if not base_fc:
-                base_fc = {int(w): {"ai": v, "source": "run"} for w, v in line["forecast"].items()}
+                base_fc = {int(w): {"ai": v, "source": "run"} for w, v in (line.get("forecast_ai") or {}).items()}
             ch = dict(changes)
             if scope.get("type") == "sku":
                 ch["_group_members"] = [s for s, l in lines.items()
@@ -1962,7 +2014,7 @@ class PlanningService:
         if chart:
             chart.pop("_delta", None)
         result = {"scenario_id": scenario_id, "name": row["name"], "run_id": run_id,
-                  "scope": scope, "config": config, "policy_version": pol["version"],
+                  "scope": scope, "config": config, "policy_version": pol_version,
                   "targets": total_targets, "truncated": truncated, "rows": rows, "totals": totals,
                   "chart": chart,
                   "note": "scenario results are decision support only; they never change plan lines, approvals, "
@@ -1991,7 +2043,7 @@ class PlanningService:
         return self.store.verify_backup(backup_id)
 
     def preview_restore(self, backup_id: str) -> dict:
-        dest = os.path.join(self.store.backups_dir(), backup_id)
+        dest = self.store.backup_dir(backup_id)
         manifest = read_json(os.path.join(dest, "backup.json"))
         if not manifest:
             raise StoreError("BACKUP_NOT_FOUND", f"backup {backup_id} not found")
