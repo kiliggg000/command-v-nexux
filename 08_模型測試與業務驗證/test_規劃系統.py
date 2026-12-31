@@ -281,16 +281,22 @@ def test_replenish_horizon_oos_ledger_and_week52_clip():
     rules = RuleBook([])
     pol = base_policy()
     fc = {"A1": flat_forecast(1000.0)}
-    lines = replenish.compute_plan([_master()[0]], {"A1": {"review_weeks": 3, "safety_min_weeks": 2, "stock": 0}},
+    # opening stock covers the upper band over L+R=12 (1.2 * 12000 = 14400) -> no OOS_RISK
+    lines = replenish.compute_plan([_master()[0]], {"A1": {"review_weeks": 3, "safety_min_weeks": 2, "stock": 14400}},
                                    fc, {}, rules, pol, [])
     line = lines[0]
     assert line["lead_weeks"] == 9 and line["review_weeks"] == 3
     assert line["safety_weeks"] == 3  # AI recommends 3 for flat demand at b=0.2, L+R=12
     assert line["horizon_weeks"] == 15
     assert line["forecast_total"] == 15000
-    assert line["cases"] == 1500  # 15000 / 10
+    assert line["cases"] == 60  # (15000 - 14400) / 10
     alerts = {a["code"] for a in json.loads(line["alerts"])}
-    assert "OOS_RISK" not in alerts
+    assert "OOS_RISK" not in alerts and line["band_first_shortage_week"] is None
+    # no stock and no inbound before the 9-week lead time: upper-band ledger loses sales in week 1 -> OOS_RISK
+    zero = replenish.compute_plan([_master()[0]], {"A1": {"review_weeks": 3, "safety_min_weeks": 2, "stock": 0}},
+                                  fc, {}, rules, pol, [])[0]
+    assert zero["cases"] == 1500 and zero["band_first_shortage_week"] == 1
+    assert "OOS_RISK" in {a["code"] for a in json.loads(zero["alerts"])} and zero["blocking"] == 1
     # planner forces S=2 (below recommendation) -> OOS_RISK blocks
     lines2 = replenish.compute_plan([_master()[0]], {"A1": {"review_weeks": 3, "safety_min_weeks": 2,
                                                              "safety_weeks": 2, "stock": 0}},
@@ -392,7 +398,7 @@ def test_policy_weights_never_override_hard_constraints_and_oos_rate():
     rules = RuleBook([])
     pol = base_policy()
     fc = {"A2": flat_forecast(1000.0)}
-    lines = replenish.compute_plan([_master()[1]], {"A2": {"stock": 0, "review_weeks": 2, "safety_min_weeks": 1}},
+    lines = replenish.compute_plan([_master()[1]], {"A2": {"stock": 4800, "review_weeks": 2, "safety_min_weeks": 1}},
                                    fc, {}, rules, pol, [])
     line = lines[0]
     plan = json.loads(line["container_plan"])
@@ -440,6 +446,9 @@ def test_service_import_plan_approve_export_and_restart(tmp_path):
     # idempotent re-commit of the same file
     res2 = svc.commit_source(wb, assignments, actor="tester")
     assert res2["sales_added"] == 0 and res2["master_added"] == 0 and res2["rules_added"] == 0
+    # opening stock that covers the upper band through each lead time (otherwise OOS_RISK blocks approval)
+    svc.update_settings("A1", {"stock": 13680}, actor="tester", reason="opening stock")
+    svc.update_settings("A2", {"stock": 2600}, actor="tester", reason="opening stock")
     plan = svc.create_plan()
     run_id = plan["run_id"]
     assert plan["lines"] == 3
@@ -490,6 +499,8 @@ def test_shared_container_change_marks_group_needs_review(tmp_path):
     wb = make_workbook(str(tmp_path / "wb.xlsx"))
     pv = svc.preview_source(wb)
     svc.commit_source(wb, {b["block_id"]: {"kind": b["suggested_kind"], "scope_type": b["scope_type"]} for b in pv["moq"]["blocks"]})
+    svc.update_settings("A1", {"stock": 13680}, actor="tester", reason="opening stock")
+    svc.update_settings("A2", {"stock": 2600}, actor="tester", reason="opening stock")
     run_id = svc.create_plan()["run_id"]
     svc.approve(run_id, "A1", {"status": "Approved", "reason": "ok", "actor": "p"})
     svc.approve(run_id, "A2", {"status": "Approved", "reason": "ok", "actor": "p"})
@@ -527,6 +538,9 @@ def test_api_contract_and_error_shapes(tmp_path):
     assert r.status_code == 200 and r.get_json()["sales_added"] == 117
     r = c.post("/api/sources/commit", json={"path": wb, "assignments": assignments})
     assert r.status_code == 200 and r.get_json()["sales_added"] == 0  # idempotent
+    for sku, qty in (("A1", 13680), ("A2", 2600)):
+        r = c.put(f"/api/skus/{sku}/settings", json={"settings": {"stock": qty}, "actor": "t", "reason": "opening stock"})
+        assert r.status_code == 200
     r = c.post("/api/plans", json={})
     assert r.status_code == 200
     run_id = r.get_json()["run_id"]
@@ -621,6 +635,7 @@ def test_inventory_events_dedupe_and_approval_has_no_erp_side_effect(tmp_path):
     wb = make_workbook(str(tmp_path / "wb.xlsx"))
     pv = svc.preview_source(wb)
     svc.commit_source(wb, {b["block_id"]: {"kind": b["suggested_kind"], "scope_type": b["scope_type"]} for b in pv["moq"]["blocks"]})
+    svc.update_settings("A2", {"stock": 2600}, actor="tester", reason="opening stock")
     run_id = svc.create_plan()["run_id"]
     ev = svc.add_event({"sku": "A1", "week": 5, "kind": "PO", "qty": 1000, "event_id": "PO-1"})
     assert ev["event_id"] == "PO-1"

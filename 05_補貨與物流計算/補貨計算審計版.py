@@ -58,12 +58,18 @@ def plan(
     incoming = {}
     seen = set()
     for ref, kind, status, w, q in receipts:
-        check(w, q)
+        if kind == "ADJUST":
+            # signed stock adjustment: qty may be negative; week and value must be finite
+            if not isinstance(q, (int, float)) or not isfinite(q) or q == 0:
+                raise ValueError("调整数量必须为非零有限数")
+            check(w)
+        else:
+            check(w, q)
         if (
             not ref
             or ref in seen
             or not w
-            or kind not in ("PO", "GIT")
+            or kind not in ("PO", "GIT", "RECEIPT", "ADJUST")
             or status not in ("实际", "预计", "模拟")
         ):
             raise ValueError("到货编号重复或到货记录无效")

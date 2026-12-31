@@ -12,9 +12,31 @@ import json
 import math
 
 from 規劃共用工具 import now_iso
-from 規劃資料契約 import HARD_BLOCK_ALERTS, RuleRecord
+from 規劃資料契約 import HARD_BLOCK_ALERTS, RULE_TYPES, RuleRecord
 from 需求預測服務 import recommend_safety, window_total
 import 補貨計算審計版 as core
+
+CONTAINER_RULE_TYPES = ("cbm_per_case", "weight_per_case", "cases_per_pallet", "max_cases_per_container")
+GROUP_RULE_TYPES = ("max_cbm_per_container", "max_weight_per_container", "container_pallets", "mix_allowed")
+
+
+def _eff_week(text):
+    """Effective week from a rule field: '5' -> 5; ISO date -> ISO week number; blank -> None."""
+    s = str(text or "").strip()
+    if not s:
+        return None
+    try:
+        v = float(s)
+        return int(v) if 1 <= v <= 52 else None
+    except ValueError:
+        pass
+    try:
+        from datetime import date
+        d = date.fromisoformat(s[:10])
+        wk = int(d.isocalendar()[1])
+        return wk if 1 <= wk <= 52 else None
+    except Exception:
+        return None
 
 
 class RuleBook:
@@ -40,11 +62,17 @@ class RuleBook:
         for r in self.rules:
             self._index.setdefault((r.rule_type, r.scope_type), []).append(r)
 
-    def _match(self, r: RuleRecord, sku, supplier, coo, brand, container):
+    def _match(self, r: RuleRecord, sku, supplier, coo, brand, container, week=None):
         if r.status != "confirmed":
             return False
         if container and r.container and r.container != container:
             return False
+        if week is not None:
+            ef, et = _eff_week(r.effective_from), _eff_week(r.effective_to)
+            if ef is not None and week < ef:
+                return False
+            if et is not None and week > et:
+                return False
         if r.scope_type == "sku":
             return r.sku == sku
         if r.scope_type == "brand":
@@ -57,19 +85,31 @@ class RuleBook:
             return True
         return False
 
-    def get(self, rule_type, sku="", supplier="", coo="", brand="", container="", scopes=None):
+    def matches(self, rule_type, sku="", supplier="", coo="", brand="", container="", scopes=None, week=None):
+        out = []
         for scope in (scopes or ("sku", "brand", "supplier_coo", "supplier", "global")):
             for r in self._index.get((rule_type, scope), []):
-                if self._match(r, sku, supplier, coo, brand, container):
-                    return r
-        return None
+                if self._match(r, sku, supplier, coo, brand, container, week):
+                    out.append(r)
+        return out
 
-    def unconfirmed(self, rule_type, sku="", supplier="", coo="", brand="", container=""):
-        """Unconfirmed rules that would have applied (used for DATA_INVALID alerts)."""
+    def get(self, rule_type, sku="", supplier="", coo="", brand="", container="", scopes=None, week=None):
+        found = self.matches(rule_type, sku=sku, supplier=supplier, coo=coo, brand=brand, container=container,
+                             scopes=scopes, week=week)
+        return found[0] if found else None
+
+    def unconfirmed(self, rule_type, sku="", supplier="", coo="", brand="", container="", week=None):
+        """Unconfirmed/provisional rules that would have applied (used for DATA_INVALID alerts)."""
         out = []
         for r in self.rules:
-            if r.rule_type != rule_type or r.status == "confirmed":
+            if r.rule_type != rule_type or r.status in ("confirmed", "superseded", "disabled"):
                 continue
+            if container and r.container and r.container != container:
+                continue
+            if week is not None:
+                ef, et = _eff_week(r.effective_from), _eff_week(r.effective_to)
+                if (ef is not None and week < ef) or (et is not None and week > et):
+                    continue
             if r.scope_type == "sku" and r.sku == sku:
                 out.append(r)
             elif r.scope_type == "brand" and brand and r.brand == brand:
@@ -79,15 +119,20 @@ class RuleBook:
             elif r.scope_type == "supplier_coo" and r.supplier == supplier and (
                     not r.coo or r.coo.lower() == (coo or "").lower()):
                 out.append(r)
+            elif r.scope_type == "global":
+                out.append(r)
         return out
 
 
 # ---------------------------------------------------------------- containers
-def _geometry(entries, specs):
+def _geometry(entries, specs, container_type="20ft"):
     """Pallet/container geometry using the audited loader. Returns (ok, reasons, bins)."""
     from 採購裝櫃與運輸計算審計版 import palletize, load
+    specs = specs or {}
     pallet = specs.get("pallet")
     container = specs.get("container")
+    if isinstance(specs.get("containers"), dict):
+        container = specs["containers"].get(container_type) or container
     cartons = specs.get("cartons", {})
     if not pallet or not container:
         return None
@@ -104,7 +149,7 @@ def _geometry(entries, specs):
     return {"ok": not reasons, "reasons": reasons, "bins": len(bins)}
 
 
-def plan_group(entries, rules: RuleBook, container="20ft", specs=None):
+def plan_group(entries, rules: RuleBook, container="20ft", specs=None, week=None):
     """Container plan for one supplier x COO group from confirmed rules."""
     active = [e for e in entries if (e.get("cases") or 0) > 0]
     total_cases = sum(e["cases"] for e in active)
@@ -124,15 +169,16 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None):
         total_pallets += math.ceil(e["cases"] / cpp)
     supplier = active[0].get("supplier", "") if active else ""
     coo = active[0].get("coo", "") if active else ""
-    max_cbm = rules.get("max_cbm_per_container", supplier=supplier, coo=coo, container=container)
-    max_weight = rules.get("max_weight_per_container", supplier=supplier, coo=coo, container=container)
-    pallet_cap = rules.get("container_pallets", supplier=supplier, coo=coo, container=container)
+    max_cbm = rules.get("max_cbm_per_container", supplier=supplier, coo=coo, container=container, week=week)
+    max_weight = rules.get("max_weight_per_container", supplier=supplier, coo=coo, container=container, week=week)
+    pallet_cap = rules.get("container_pallets", supplier=supplier, coo=coo, container=container, week=week)
     max_cbm_val = max_cbm.value if max_cbm else None
     max_weight_val = max_weight.value if max_weight else None
     pallet_cap_val = pallet_cap.value if pallet_cap else None
 
     checked, unchecked, needs, invalid_reasons = [], [], [], []
     fill = None
+    utilisation = {}
     if has_cbm and max_cbm_val:
         checked.append("cbm")
         needs.append(("cbm", math.ceil(total_cbm / max_cbm_val)))
@@ -166,10 +212,16 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None):
     containers = max([n for _, n in needs] + [1 if active else 0])
     if has_cbm and max_cbm_val and containers:
         fill = total_cbm / (max_cbm_val * containers)
-    elif cases_checked and total_cases and containers:
-        # fallback denominator: total case-equivalents per container (reported, not hidden)
-        fill = (total_cases / case_equiv) / containers if case_equiv else None
-    geometry = _geometry(active, specs or {})
+        utilisation["cbm"] = round(total_cbm / (max_cbm_val * containers), 4)
+    if has_weight and max_weight_val and containers:
+        utilisation["weight"] = round(total_weight / (max_weight_val * containers), 4)
+    if has_pallets and pallet_cap_val and containers:
+        utilisation["pallets"] = round(total_pallets / (pallet_cap_val * containers), 4)
+    if cases_checked and containers:
+        utilisation["cases"] = round(case_equiv / containers, 4)
+    if fill is None and cases_checked and total_cases and containers and case_equiv:
+        fill = (total_cases / case_equiv) / containers
+    geometry = _geometry(active, specs or {}, container)
     if geometry is None:
         unchecked.append("geometry")
     elif not geometry["ok"]:
@@ -195,6 +247,7 @@ def plan_group(entries, rules: RuleBook, container="20ft", specs=None):
         "total_cases": total_cases, "total_cbm": round(total_cbm, 4), "total_weight": round(total_weight, 2),
         "total_pallets": total_pallets if has_pallets else None,
         "dimensions": [{"name": name, "containers": n} for name, n in needs],
+        "utilisation": utilisation,
         "checked": checked, "unchecked": unchecked,
         "fill_rate": None if fill is None else round(min(1.0, fill), 4),
         "invalid": bool(invalid_reasons), "invalid_reasons": invalid_reasons,
@@ -211,25 +264,48 @@ def _ceil_div(a, b):
 
 
 def _event_map(events):
-    out = {}
-    for e in events:
+    """sku -> {week: net arrival units}.
+
+    PO / GIT / RECEIPT that share a non-empty reference (``source``) are the same shipment in
+    different states and count once (RECEIPT beats GIT beats PO). ADJUST is signed and applied
+    in its own week.
+    """
+    chosen = {}
+    adjusts = {}
+    for idx, e in enumerate(events):
         kind = str(e.get("kind", "")).upper()
-        if kind not in ("PO", "GIT"):
+        if kind not in ("PO", "GIT", "RECEIPT", "ADJUST"):
             continue
         try:
             week = int(float(e.get("week") or 0))
             qty = float(e.get("qty") or 0)
         except (TypeError, ValueError):
             continue
-        if not (1 <= week <= 52) or qty <= 0:
+        if not (1 <= week <= 52):
             continue
-        out.setdefault(str(e.get("sku", "")), {})
-        out[str(e.get("sku", ""))][week] = out[str(e.get("sku", ""))].get(week, 0.0) + qty
+        sku = str(e.get("sku", ""))
+        if kind == "ADJUST":
+            if qty != 0:
+                adjusts.setdefault(sku, {})
+                adjusts[sku][week] = adjusts[sku].get(week, 0.0) + qty
+            continue
+        if qty <= 0:
+            continue
+        ref = str(e.get("source") or "").strip()
+        key = (sku, ref) if ref and ref != "manual" else (sku, f"__row__{idx}:{e.get('event_id', '')}")
+        prio = {"PO": 1, "GIT": 2, "RECEIPT": 3}[kind]
+        cur = chosen.get(key)
+        if cur is None or prio > cur[0]:
+            chosen[key] = (prio, week, qty)
+    out = {}
+    for (sku, _key), (_prio, week, qty) in chosen.items():
+        out.setdefault(sku, {})
+        out[sku][week] = out[sku].get(week, 0.0) + qty
+    for sku, by_week in adjusts.items():
+        out.setdefault(sku, {})
+        for week, qty in by_week.items():
+            out[sku][week] = out[sku].get(week, 0.0) + qty
     return out
-
-
-def _status_label(status):
-    return {"planned": "预计", "confirmed": "实际", "simulated": "模拟"}.get(str(status or ""), "预计")
 
 
 def _dedupe_alerts(alerts):
@@ -243,13 +319,53 @@ def _dedupe_alerts(alerts):
     return out
 
 
+def _cost_detail(line):
+    d = line.get("cost_detail")
+    if isinstance(d, dict):
+        return dict(d)
+    try:
+        return json.loads(d) if d not in ("", None) else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def _set_cost(line, key, value):
+    detail = _cost_detail(line)
+    detail[key] = value
+    line["cost_detail"] = json.dumps({k: (None if v is None else round(float(v), 2)) for k, v in detail.items()})
+    vals = [float(v) for v in detail.values() if v is not None]
+    line["cost_total"] = round(sum(vals), 2) if vals else None
+
+
+def _base_line(sku, supplier, coo, brand, decision_week, now):
+    """A zeroed line used when the calculation cannot produce quantities (never drop the SKU)."""
+    return {
+        "run_id": "", "sku": sku, "supplier": supplier, "coo": coo, "brand": brand,
+        "lead_weeks": 0, "review_weeks": 0, "safety_weeks": 0, "safety_source": "", "safety_ai": "",
+        "horizon_weeks": 0, "decision_week": decision_week, "window_start": decision_week,
+        "window_end": decision_week, "clipped": 0, "forecast_total": 0.0, "stock": 0.0, "reserved": 0.0,
+        "available": 0.0, "timely_inbound": 0.0, "raw_indent": 0.0, "case_pack": 0.0, "cases": 0,
+        "final_cases": 0, "final_units": 0, "order_week": decision_week, "first_empty_week": None,
+        "first_shortage_week": None, "first_need_week": None, "band_first_shortage_week": None,
+        "woc": None, "stock_value": None, "alerts": "[]", "blocking": 1, "moq_rule": "",
+        "mov_status": "not_applicable", "mov_rule": "", "group_key": f"{supplier}|{coo}",
+        "group_cases": 0, "group_value": 0.0, "cost_total": None, "cost_detail": "{}",
+        "container_group": f"{supplier}|{coo}", "container_plan": "{}", "safety_min": 0,
+        "safety_source_min": "", "review_source": "", "band_high_total": 0.0, "exposure_total": 0.0,
+        "ledger": [], "forecast": {}, "forecast_ai": {}, "forecast_ai_source": {}, "override_meta": {},
+        "wac": None, "band": 0.0, "created_at": now, "lead_source": "", "case_pack_source": "",
+        "rule_ids": [], "group_topup_cases": 0,
+    }
+
+
 def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy, events, now=None,
                  specs=None):
     now = now or now_iso()
     band = float(policy.get("band", 0.20))
     review_default = int(policy.get("review_weeks_default", 2))
     safety_default = int(policy.get("safety_min_weeks_default", 1))
-    container_type = policy.get("container_type", "20ft")
+    container_type = policy.get("container_type", "20ft") or "20ft"
+    rates = policy.get("rates", {}) or {}
     events_by_sku = _event_map(events)
 
     lines = []
@@ -271,13 +387,17 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             case_pack = float(m.get("case_pack"))
         except (TypeError, ValueError):
             case_pack = None
+        lead_source = "override" if str(m.get("master_override", "")) == "1" else "master"
+        case_pack_source = lead_source
         if lead_days is None or lead_days <= 0:
-            alert("DATA_INVALID", f"{sku}: Leadtime (Days) missing or invalid")
+            alert("DATA_INVALID", f"{sku}: Leadtime (Days) missing or invalid (fallback 7 days used)")
             lead_days = 7.0
+            lead_source = "fallback"
         lead_weeks = int(math.ceil(lead_days / 7.0))
         if case_pack is None or case_pack <= 0:
-            alert("DATA_INVALID", f"{sku}: Case pack (Split x Inner) missing or invalid")
+            alert("DATA_INVALID", f"{sku}: Case pack (Split x Inner) missing or invalid (fallback 1 used)")
             case_pack = 1.0
+            case_pack_source = "fallback"
 
         review_weeks = st.get("review_weeks")
         review_source = "planner" if review_weeks not in (None, "") else "default_provisional"
@@ -296,17 +416,28 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
         available = max(0.0, stock - reserved)
         wac = st.get("wac")
         wac = float(wac) if wac not in (None, "") else None
+        delisted = str(m.get("delisted", "")).strip().lower() in ("1", "true", "yes", "y")
 
         ai_vec = forecasts.get(sku, {})
-        ov = overrides.get(sku, {})
-        f = {}
+        ov = overrides.get(sku, {}) or {}
+        f, ai_vals, ai_src, override_meta = {}, {}, {}, {}
         missing_weeks, sources = [], set()
         for w in range(1, 53):
             rec = ai_vec.get(w) if isinstance(ai_vec.get(w), dict) else {}
+            ai_v = rec.get("ai")
+            ai_vals[w] = None if ai_v is None else float(ai_v)
+            ai_src[w] = rec.get("source", "")
             if w in ov:
-                f[w] = float(ov[w])
-            elif rec.get("ai") is not None:
-                f[w] = float(rec["ai"])
+                entry = ov[w]
+                if isinstance(entry, dict):
+                    f[w] = float(entry.get("value", 0.0))
+                    override_meta[str(w)] = {"value": f[w], "reason": entry.get("reason", ""),
+                                             "override_id": entry.get("override_id", "")}
+                else:
+                    f[w] = float(entry)
+                    override_meta[str(w)] = {"value": f[w], "reason": "", "override_id": ""}
+            elif ai_v is not None:
+                f[w] = float(ai_v)
                 sources.add(rec.get("source", ""))
             else:
                 missing_weeks.append(w)
@@ -339,12 +470,20 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
         inbound = events_by_sku.get(sku, {})
         receipts = []
         for i, (w, q) in enumerate(sorted(inbound.items())):
-            receipts.append((f"EVT{i}", "PO", "预计", w, q))
+            if q > 0:
+                receipts.append((f"EVT{i}", "RECEIPT", "实际", w, q))
+            elif q < 0:
+                receipts.append((f"EVT{i}", "ADJUST", "实际", w, q))
         try:
             base = core.plan(f, stock, reserved, lead_days, review_weeks, safety_weeks, 0, case_pack,
                              receipts, start_week=decision_week, horizon_weeks=52, lost_sales=True)
         except ValueError as exc:
             alert("DATA_INVALID", f"{sku}: {exc}")
+            line = _base_line(sku, supplier, coo, brand, decision_week, now)
+            line["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
+            line["blocking"] = 1
+            line["band"] = band
+            lines.append(line)
             continue
         lead_weeks = base["交期周"]
         demand_total = base["需求"]
@@ -352,13 +491,27 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
         raw_indent = max(0.0, base["原始件"])
         cases = base["建议箱"] if raw_indent > 0 else 0
 
-        moq_rule = rules.get("moq", sku=sku, supplier=supplier, coo=coo, brand=brand, scopes=("sku", "brand"))
+        # rule conflicts (two confirmed rules for the same key block the SKU)
+        rule_ids = []
+        for rtype, scopes in (("moq", ("sku", "brand")), ("mov", ("sku", "brand")), ("wac", ("sku", "brand"))):
+            found = rules.matches(rtype, sku=sku, supplier=supplier, coo=coo, brand=brand,
+                                  container=container_type, scopes=scopes, week=decision_week)
+            if len(found) > 1:
+                alert("DATA_INVALID", f"{sku}: conflicting {rtype} rules "
+                                      f"({', '.join(r.rule_id for r in found)}); resolve before planning")
+
+        moq_rule = rules.get("moq", sku=sku, supplier=supplier, coo=coo, brand=brand,
+                             scopes=("sku", "brand"), week=decision_week)
         if moq_rule and cases > 0:
             cases = max(cases, int(math.ceil(moq_rule.value - 1e-9)))
-        mov_rule = rules.get("mov", sku=sku, supplier=supplier, coo=coo, brand=brand, scopes=("sku", "brand"))
-        wac_rule = rules.get("wac", sku=sku, supplier=supplier, coo=coo, brand=brand, scopes=("sku", "brand"))
+            rule_ids.append(moq_rule.rule_id)
+        mov_rule = rules.get("mov", sku=sku, supplier=supplier, coo=coo, brand=brand,
+                             scopes=("sku", "brand"), week=decision_week)
+        wac_rule = rules.get("wac", sku=sku, supplier=supplier, coo=coo, brand=brand,
+                             scopes=("sku", "brand"), week=decision_week)
         if wac is None and wac_rule:
             wac = wac_rule.value
+            rule_ids.append(wac_rule.rule_id)
         mov_status = "not_applicable"
         if mov_rule and cases > 0:
             if wac is None or wac <= 0:
@@ -373,19 +526,25 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
                     mov_status = "topped_up"
                 else:
                     mov_status = "met"
+                rule_ids.append(mov_rule.rule_id)
         elif mov_rule:
             mov_status = "met"
 
-        for rtype in ("max_cases_per_container", "cases_per_pallet", "weight_per_case", "cbm_per_case", "moq", "mov"):
-            bad = rules.unconfirmed(rtype, sku=sku, supplier=supplier, coo=coo, brand=brand,
-                                    container=container_type)
-            if bad:
-                alert("DATA_INVALID", f"{sku}: rule {rtype} from row {bad[0].source_row} is unconfirmed ({bad[0].note})")
+        if delisted:
+            if cases > 0:
+                cases = 0
+            remaining = stock + sum(q for q in inbound.values() if q > 0)
+            if remaining > 0:
+                alert("DELISTED_WITH_STOCK", f"{sku}: delisted; no new order while {remaining:g} units "
+                                             f"of stock/inbound remain", False)
 
-        oos_risk = demand_total + 1e-9 < (1.0 + band) * exposure_total and exposure_total > 0
-        if oos_risk:
-            alert("OOS_RISK", f"Upper-band demand over L+R ({exposure_total * (1 + band):,.0f}) exceeds coverage "
-                              f"over H ({demand_total:,.0f})", True)
+        # unconfirmed / provisional rules of any type that would apply
+        for rtype in RULE_TYPES:
+            bad = rules.unconfirmed(rtype, sku=sku, supplier=supplier, coo=coo, brand=brand,
+                                    container=container_type, week=decision_week)
+            if bad:
+                alert("DATA_INVALID", f"{sku}: rule {rtype} from row {bad[0].source_row} is "
+                                      f"{bad[0].status or 'unconfirmed'} ({bad[0].note or 'needs confirmation'})")
 
         # ledger including the new order arriving at decision_week + L
         order_units = cases * case_pack
@@ -397,6 +556,11 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
                              receipts2, start_week=decision_week, horizon_weeks=52, lost_sales=True)
         except ValueError as exc:
             alert("DATA_INVALID", f"{sku}: {exc}")
+            line = _base_line(sku, supplier, coo, brand, decision_week, now)
+            line["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
+            line["blocking"] = 1
+            line["band"] = band
+            lines.append(line)
             continue
         ledger = [{"week": r["周"], "opening": round(r["期初"], 2), "arrival": round(r["到货"], 2),
                    "demand": round(r["需求"], 2), "closing": round(r["期末"], 2), "lost": round(r["流失"], 2)}
@@ -412,25 +576,51 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
         if first_empty is not None:
             alert("EMPTY", f"Stock reaches zero at week {first_empty} under agreed demand", False)
 
-        order_week = max(1, decision_week - lead_weeks - review_weeks)
+        # OOS_RISK: upper-band demand path over the L+R exposure window (same ledger, same order)
+        band_first = None
+        exposure_end = min(52, decision_week + lead_weeks + review_weeks - 1)
+        try:
+            f_up = {w: (1.0 + band) * f[w] for w in range(1, 53)}
+            full_up = core.plan(f_up, stock, reserved, lead_days, review_weeks, safety_weeks, 0, case_pack,
+                                receipts2, start_week=decision_week, horizon_weeks=52, lost_sales=True)
+            for row in full_up["明细"]:
+                if decision_week <= row["周"] <= exposure_end and row["流失"] > 0:
+                    band_first = row["周"]
+                    break
+        except ValueError as exc:
+            alert("DATA_INVALID", f"{sku}: upper-band ledger failed: {exc}")
+        if band_first is not None:
+            alert("OOS_RISK", f"Upper-band demand (+{band:.0%}) loses sales at week {band_first} inside the "
+                              f"L+R exposure window (weeks {decision_week}-{exposure_end})", True)
+
+        # order week from the first shortage week under agreed demand (before the new order arrives)
+        first_need = base["缺货周"]
+        if first_need is None:
+            order_week = decision_week
+        else:
+            order_week = max(1, int(first_need) - lead_weeks - review_weeks)
         if decision_week > order_week:
             alert("LATE_ORDER", f"Order week {order_week} is before decision week {decision_week}", False)
 
         avg_weekly = demand_total / window_weeks if window_weeks > 0 else 0.0
         woc = (available / avg_weekly) if avg_weekly > 0 else None
 
-        rates = policy.get("rates", {})
-        cost_detail, cost_total, purchase = {}, None, None
+        cost_detail, purchase = {}, None
         if wac is not None and rates.get("purchase", True):
             purchase = cases * case_pack * wac
+        cost_detail["purchase"] = purchase
         if rates.get("holding_per_unit_week") is not None and wac is not None:
             cost_detail["holding"] = holding_units * float(rates["holding_per_unit_week"])
         if rates.get("shortage_per_unit_week") is not None:
             cost_detail["shortage"] = total_lost * float(rates["shortage_per_unit_week"])
-        cost_detail["purchase"] = purchase
-        if purchase is not None:
-            cost_total = purchase + sum(v for k, v in cost_detail.items()
-                                        if k in ("holding", "shortage") and v is not None)
+        if rates.get("waste_per_unit") is not None:
+            cost_detail["waste"] = cases * case_pack * float(rates["waste_per_unit"])
+        cost_detail["freight"] = None
+        cost_detail["handling"] = None
+        cost_total = None
+        vals = [v for v in cost_detail.values() if v is not None]
+        if vals:
+            cost_total = sum(vals)
         alerts = _dedupe_alerts(alerts)
         blocking = any(a["blocking"] for a in alerts)
         lines.append({
@@ -444,6 +634,7 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             "raw_indent": round(raw_indent, 2), "case_pack": case_pack,
             "cases": cases, "final_cases": cases, "final_units": cases * case_pack,
             "order_week": order_week, "first_empty_week": first_empty, "first_shortage_week": first_shortage,
+            "first_need_week": first_need, "band_first_shortage_week": band_first,
             "woc": None if woc is None else round(woc, 2),
             "stock_value": None if wac is None else round(stock * wac, 2),
             "alerts": json.dumps(alerts, ensure_ascii=False), "blocking": int(blocking),
@@ -457,8 +648,13 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             "ledger": ledger, "mov_rule": "" if not mov_rule else mov_rule.value,
             "wac": wac, "band": band, "created_at": now,
             "forecast": {str(w): round(f[w], 2) for w in range(1, 53)},
+            "forecast_ai": {str(w): (None if ai_vals[w] is None else round(ai_vals[w], 2))
+                            for w in range(1, 53)},
+            "forecast_ai_source": ai_src, "override_meta": override_meta,
             "review_source": review_source, "safety_min": safety_min,
             "safety_source_min": safety_source_min,
+            "lead_source": lead_source, "case_pack_source": case_pack_source,
+            "rule_ids": rule_ids, "group_topup_cases": 0,
         })
 
     _apply_groups(lines, rules, policy, container_type, specs)
@@ -466,40 +662,108 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
 
 
 def _apply_groups(lines, rules, policy, container_type, specs=None):
+    rates = policy.get("rates", {}) or {}
+    allow_topup = bool(policy.get("allow_group_topup", False))
     groups = {}
     for line in lines:
         groups.setdefault(line["group_key"], []).append(line)
     for gkey, members in groups.items():
         supplier, coo = gkey.split("|", 1)
-        total_cases = sum(m["cases"] for m in members)
-        total_value = sum((m["cases"] * (m["case_pack"] or 0) * (m["wac"] or 0)) for m in members)
-        for m in members:
-            m["group_cases"] = total_cases
-            m["group_value"] = round(total_value, 2)
+        week = max(int(m.get("decision_week") or 1) for m in members)
+        active_members = [m for m in members if m["cases"] > 0]
+
+        # container-level rule conflicts for the group
+        for rtype in GROUP_RULE_TYPES:
+            found = rules.matches(rtype, supplier=supplier, coo=coo, container=container_type,
+                                  scopes=("supplier_coo", "supplier", "global"), week=week)
+            if len(found) > 1:
+                for m in members:
+                    alerts = json.loads(m["alerts"])
+                    alerts.append({"code": "DATA_INVALID", "blocking": True,
+                                   "message": f"conflicting {rtype} rules for {supplier}/{coo}: "
+                                              f"{', '.join(r.rule_id for r in found)}"})
+                    m["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
+                    m["blocking"] = 1
+
+        def totals():
+            tc = sum(m["cases"] for m in members)
+            tv = sum((m["cases"] * (m["case_pack"] or 0) * (m["wac"] or 0)) for m in members)
+            for m in members:
+                m["group_cases"] = tc
+                m["group_value"] = round(tv, 2)
+            return tc, tv
+
+        total_cases, total_value = totals()
         if total_cases > 0:
-            g_moq = rules.get("moq", supplier=supplier, coo=coo, scopes=("supplier_coo", "supplier", "global"))
-            g_mov = rules.get("mov", supplier=supplier, coo=coo, scopes=("supplier_coo", "supplier", "global"))
+            g_moq = rules.get("moq", supplier=supplier, coo=coo, week=week,
+                              scopes=("supplier_coo", "supplier", "global"))
+            g_mov = rules.get("mov", supplier=supplier, coo=coo, week=week,
+                              scopes=("supplier_coo", "supplier", "global"))
+            if allow_topup and g_moq and total_cases < g_moq.value:
+                # top up the largest line so the group reaches its MOQ (policy option; off by default)
+                target = max(active_members, key=lambda m: m["cases"])
+                add = int(math.ceil(g_moq.value - total_cases - 1e-9))
+                target["cases"] += add
+                target["group_topup_cases"] = target.get("group_topup_cases", 0) + add
+                _refresh_after_topup(target, rates)
+                total_cases, total_value = totals()
+            if allow_topup and g_mov and total_value < g_mov.value:
+                priced = [m for m in active_members if (m.get("wac") or 0) > 0]
+                if priced:
+                    target = max(priced, key=lambda m: m["cases"])
+                    pack = target.get("case_pack") or 1
+                    add = _ceil_div(g_mov.value - total_value, pack * target["wac"])
+                    if add > 0:
+                        target["cases"] += add
+                        target["group_topup_cases"] = target.get("group_topup_cases", 0) + add
+                        _refresh_after_topup(target, rates)
+                        total_cases, total_value = totals()
             reasons = []
             if g_moq and total_cases < g_moq.value:
                 reasons.append(f"group MOQ {g_moq.value:g} cases not met ({total_cases} cases)")
             if g_mov and total_value < g_mov.value:
-                reasons.append(f"group MOV {g_mov.value:g} not met ({total_value:,.0f})")
+                missing_wac = [m["sku"] for m in active_members if not (m.get("wac") or 0) > 0]
+                if missing_wac:
+                    alerts = json.loads(members[0]["alerts"])
+                    msg = (f"group MOV {g_mov.value:g} cannot be assessed: WAC missing for "
+                           f"{', '.join(missing_wac[:5])}")
+                    for m in members:
+                        a = json.loads(m["alerts"])
+                        a.append({"code": "DATA_INVALID", "message": msg, "blocking": True})
+                        m["alerts"] = json.dumps(_dedupe_alerts(a), ensure_ascii=False)
+                        m["blocking"] = 1
+                else:
+                    reasons.append(f"group MOV {g_mov.value:g} not met ({total_value:,.0f})")
             if reasons:
                 for m in members:
                     alerts = json.loads(m["alerts"])
                     alerts.append({"code": "MOQ_MOV_UNMET", "message": "; ".join(reasons), "blocking": True})
                     m["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
                     m["blocking"] = 1
+
         entries = []
         for m in members:
             if m["cases"] <= 0:
                 continue
             sku, brand = m["sku"], m["brand"]
-            cbm_rule = rules.get("cbm_per_case", sku=sku, supplier=supplier, coo=coo, brand=brand)
-            wpc_rule = rules.get("weight_per_case", sku=sku, supplier=supplier, coo=coo, brand=brand)
-            cpp_rule = rules.get("cases_per_pallet", sku=sku, supplier=supplier, coo=coo, brand=brand)
+            for rtype in CONTAINER_RULE_TYPES:
+                found = rules.matches(rtype, sku=sku, supplier=supplier, coo=coo, brand=brand,
+                                      container=container_type, week=week)
+                if len(found) > 1:
+                    alerts = json.loads(m["alerts"])
+                    alerts.append({"code": "DATA_INVALID", "blocking": True,
+                                   "message": f"{sku}: conflicting {rtype} rules "
+                                              f"({', '.join(r.rule_id for r in found)})"})
+                    m["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
+                    m["blocking"] = 1
+            cbm_rule = rules.get("cbm_per_case", sku=sku, supplier=supplier, coo=coo, brand=brand, week=week)
+            wpc_rule = rules.get("weight_per_case", sku=sku, supplier=supplier, coo=coo, brand=brand, week=week)
+            cpp_rule = rules.get("cases_per_pallet", sku=sku, supplier=supplier, coo=coo, brand=brand, week=week)
             mcc_rule = rules.get("max_cases_per_container", sku=sku, supplier=supplier, coo=coo, brand=brand,
-                                 container=container_type)
+                                 container=container_type, week=week)
+            for r in (cbm_rule, wpc_rule, cpp_rule, mcc_rule):
+                if r is not None and r.rule_id not in m["rule_ids"]:
+                    m["rule_ids"].append(r.rule_id)
             entries.append({
                 "sku": sku, "cases": m["cases"], "supplier": supplier, "coo": coo,
                 "case_pack": m["case_pack"],
@@ -508,7 +772,7 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
                 "cases_per_pallet": cpp_rule.value if cpp_rule else None,
                 "max_cases_per_container": mcc_rule.value if mcc_rule else None,
             })
-        plan = plan_group(entries, rules, container_type, specs)
+        plan = plan_group(entries, rules, container_type, specs, week=week)
         plan["supplier"], plan["coo"] = supplier, coo
         plan_str = json.dumps(plan, ensure_ascii=False)
         for m in members:
@@ -519,3 +783,29 @@ def _apply_groups(lines, rules, policy, container_type, specs=None):
                                "blocking": True})
                 m["alerts"] = json.dumps(_dedupe_alerts(alerts), ensure_ascii=False)
                 m["blocking"] = 1
+        # freight / handling cost rates (allocated across the active lines by cases share)
+        if total_cases > 0 and active_members:
+            if rates.get("freight_per_container") is not None and plan["containers"]:
+                total_freight = float(rates["freight_per_container"]) * plan["containers"]
+                for m in active_members:
+                    share = m["cases"] / total_cases
+                    _set_cost(m, "freight", total_freight * share)
+            if rates.get("handling_per_pallet") is not None and plan.get("total_pallets"):
+                total_handling = float(rates["handling_per_pallet"]) * float(plan["total_pallets"])
+                for m in active_members:
+                    share = m["cases"] / total_cases
+                    _set_cost(m, "handling", total_handling * share)
+
+
+def _refresh_after_topup(m, rates):
+    """Recompute quantities and purchase/waste cost after a group top-up changed the cases."""
+    m["final_cases"] = m["cases"]
+    m["final_units"] = m["cases"] * (m["case_pack"] or 0)
+    detail = _cost_detail(m)
+    if m.get("wac") is not None and rates.get("purchase", True):
+        detail["purchase"] = m["cases"] * (m["case_pack"] or 0) * m["wac"]
+    if rates.get("waste_per_unit") is not None:
+        detail["waste"] = m["cases"] * (m["case_pack"] or 0) * float(rates["waste_per_unit"])
+    m["cost_detail"] = json.dumps({k: (None if v is None else round(float(v), 2)) for k, v in detail.items()})
+    vals = [float(v) for v in detail.values() if v is not None]
+    m["cost_total"] = round(sum(vals), 2) if vals else None

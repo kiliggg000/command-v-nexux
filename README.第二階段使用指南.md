@@ -17,19 +17,21 @@ python -m pip install -r 執行環境套件清單.txt
 python 07_互動決策工作台/啟動採購與追單工作台.py
 ```
 
-## 規劃工作台（v0.4）
+## 規劃工作台（v0.5）
 
-`/` 是新的規劃工作台（介面文字為英文）：**Plan**（SKU 搜尋、逐 SKU 詳情、what-if、逐 SKU 審批）、**Evaluation**（選擇評估資料集或單一 SKU、預覽資料與每週銷量圖、walk-forward 指標與每折 WAPE 圖、band 校準、政策版本發布）與 **Data & Settings**（本機路徑預覽 → MOQ 子表分類 → 確認匯入、允許的來源資料夾、備份與恢復）。技術欄位旁的 `?` 可懸停查看定義及改動參數的後果；匯入路徑會自動去除前後空白與引號。
+`/` 是規劃工作台（介面文字為英文，單一使用者本地模式，無登入／角色）：四個分頁 **Plan**、**Simulations**、**Evaluation**、**Data & Settings**；網址支援深層連結（`/#plan?sku=DGEHID`、`#sim`、`#eval`、`#data`）。技術欄位旁的 `?` 可懸停查看定義及改動參數的後果；匯入路徑會自動去除前後空白與引號。
 
-1. 到「Data & Settings」輸入本機 CSV / XLSX 路徑並預覽；為每個 MOQ 子表確認規則類型（未確認的區塊不會套用），再按「Import with these classifications」。
-2. 回到「Plan」按「Recalculate plan」。計劃只使用一個活動預測模型（預設 MA4）與一個活動政策；PnS 預測與 LightGBM 只在評估模式作比較對象。
-3. 點任一 SKU 查看逐週預測、台帳、規則軌跡、警報與貨櫃方案；可改每 SKU 設定、輸入 what-if 或覆蓋值，然後批准／拒絕／標為需覆核（偏離 AI 箱數或拒絕須填理由）。
-4. 「Download AI default forecast CSV」與「Download final decision CSV」分開輸出；審批不會建立 ERP 訂單或庫存事件。
+1. **Data & Settings**：輸入本機 CSV / XLSX 路徑或按 **Browse…**（只列出允許資料夾內的檔案）→ **Preview**（勾選要匯入的工作表、篩選品質問題）→ 為每個 MOQ 子表確認類型、範圍與單位（未分類的區塊不會套用）→ **Import with these classifications**。同一分頁另有：允許的來源資料夾、已匯入來源（完整路徑、**Check sources** 比對不變／已改／遺失、**Re-import**）、品質問題（依代碼／阻斷篩選）、規則（**Confirm** / **Disable** / **Edit** 產生新版本並把舊版標為 superseded）、Master override 清單、貨櫃規格 JSON、備份與恢復（**Restore** 先顯示會替換／移除哪些表及列數，再確認）。
+2. **Plan**：**Recalculate plan** 會先確認（新 run 全部 SKU 回到 Pending，舊審批保留在歷史但不帶入）；**Run history** 可檢視舊 run（只讀）。點任一 SKU 打開詳情：五個分頁 **Forecast**（逐週 AI 預設／覆蓋／最終採用／PnS／實際銷量／上界／期末／流失）、**Ledger**、**Rules**（已套用規則與來源列）、**Container & cost**（各維度利用率與成本分項）、**History**（審批、覆蓋、設定、庫存事件的追加式記錄）。右欄可編輯：預測覆蓋（可填理由清除）、每 SKU 設定（含庫存來源與「已確認」勾選）、Master override（交期、箱規、供應商、COO、品牌、下架）、庫存事件（PO / GIT / RECEIPT / ADJUST，同參考編號只計一次）、逐 SKU 審批（核準箱數、供應商、下單週；偏離須填理由）。每次修改後自動重算並重新載入詳情。
+3. **Simulations**：儲存式 what-if 情景（左側清單：New / Duplicate / Delete）。設定範圍（單 SKU／供應商 × COO 群組／全部）、基準 run、需求倍數、逐週覆蓋、隨機情景數與種子、庫存／補貨週期／安全下限／決策週／交期／固定箱數、情景專用成本費率；**Save scenario** 後 **Run scenario** 得比較表、期末庫存對需求圖與 CSV 匯出。情景永不改動計劃、審批、模型或政策，也不作訓練標籤。
+4. **Evaluation**：① 評估資料集（選擇資料集／單一 SKU、**Preview data** 看統計、每週銷量圖與樣本列）；② 預測準確度（可設 split：首個決策週、步長、驗證週數、51–52 尾段保留；模型表 MA4／PnS／LightGBM、每折 WAPE 圖、band 校準建議可一鍵存為候選政策、依 SKU／品牌／週分組的誤差貢獻表）；③ **Stocking-behaviour backtest**：逐決策週以所選模型與政策模擬補貨路徑（實際銷量、到貨在決策週＋交期、期末庫存滾入下一折），排行榜依 **總成本 → 預測準確度 → 與參考決策相似度** 排序；可匯入真實訂單檔（`sku, week, cases`）作參考，否則以 PnS 推導代理並明確標示；含累計成本圖、每折表與逐週庫存台帳下鑽；結果可重現（config / result hash）；④ 版本與參數：參數表單由 `規劃參數.py` 註冊表自動產生（分四組、顯示單位／範圍／預設／唯讀），**Save as candidate policy**、**Compare to active**（同時跑候選與現行政策回測）、gate 檢查、**Publish**（gate 未過會被拒絕）、**Rollback**；模型版本可 Register / Evaluate / Publish / Rollback。
 
 > 介面必須用啟動器提供的網址 `http://127.0.0.1:8535` 開啟；直接開 HTML 檔或使用預覽面板會令所有按鈕回報 `Failed to fetch`（頁面頂部會顯示黃色提示）。
 > 伺服器只讀取「Allowed source folders」內的檔案（錯誤碼 `SOURCE_NOT_ALLOWED`）；到 Data & Settings 加入工作簿所在資料夾，或在錯誤訊息按「Allow folder」一鍵加入（設定存於 `data/sources.json`，亦可用 `NEXUX_SOURCE_DIRS` 覆寫）。
 
 資料保存在 `data/`（可用 `NEXUX_DATA_DIR` 覆寫）；`/demo`、`/plan`、`/check` 保留為舊版 TEST ONLY 演練相容路由。
+
+主要 API（皆在 `/api/` 下）：`status`、`params`、`params/export`、`skus`（可加 `run_id`）、`skus/<sku>`、`skus/<sku>/settings|master-override`、`overrides/<id>`、`events`、`plans`、`plans/<id>/what-if|export`、`plans/<id>/skus/<sku>/approval`、`rules`、`rules/<id>/confirm|disable|edit`、`master-overrides`、`issues`、`sources/preview|commit|check|browse`、`settings/sources`、`settings/container-specs`、`evaluations/datasets|dataset-preview|forecast|policies|orders|records|decision`、`evaluations/decision/<id>/ledger`、`models`、`scenarios`、`backups`（含 `preview`）。
 
 ### 模組分組
 
@@ -38,11 +40,11 @@ python 07_互動決策工作台/啟動採購與追單工作台.py
 | `01_比賽要求與業務分析` | 需求、模型行為、實施計畫 |
 | `02_資料接入與儲存` | CSV/XLSX 讀取、表頭別名、MOQ 子表分類、CSV 儲存庫與備份 |
 | `03_資料處理與品質檢查` | 模擬資料生成、關聯核對、決策時點庫存重建 |
-| `04_模型與預測` | 預測、回測、歷史決策模型與誤差評估、政策評估 |
+| `04_模型與預測` | 預測、回測、決策回測（`決策回測服務.py`）、歷史決策模型與誤差評估、政策評估 |
 | `05_補貨與物流計算` | 補貨計算（審計版核心）、裝櫃運輸、快速試算、補貨決策服務 |
-| `06_規劃服務與API` | 資料契約、共用工具、SKU 狀態、應用服務、Flask API |
+| `06_規劃服務與API` | 資料契約、參數註冊表（`規劃參數.py`）、共用工具、SKU 狀態、應用服務、Flask API |
 | `07_互動決策工作台` | 新版規劃工作台 HTML、舊版 HTML、啟動器與示範應用 |
-| `08_模型測試與業務驗證` | pytest 行為測試 |
+| `08_模型測試與業務驗證` | pytest 行為測試（含 `test_修正清單.py` 與端到端 `test_端到端.py`） |
 | `09_比賽展示與交付`、`10_技術文件與開發記錄` | 交付 CSV 與歷次記錄 |
 
 執行測試：在根目錄 `python -m pytest -q`（`conftest.py` 會把各編號目錄加入匯入路徑）。

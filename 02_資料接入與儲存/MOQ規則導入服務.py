@@ -237,7 +237,7 @@ def discover(path: str) -> dict:
                         asp = None
                     pog = parse_number(_cell(row, mapping, "pog"))
                     sales.append({
-                        "sku": sku, "week": week, "kind": kind,
+                        "sheet": sheet_name, "sku": sku, "week": week, "kind": kind,
                         "forecast_qty": "" if fc is None else fc,
                         "sales_qty": "" if sl is None else sl,
                         "asp": "" if asp is None else asp,
@@ -270,6 +270,7 @@ def discover(path: str) -> dict:
                         issues.append({"sheet": sheet_name, "row": r + 1, "code": "INVALID_PACK",
                                        "message": f"master row {sku} has invalid Split/Inner", "value": sku})
                     master.append({
+                        "sheet": sheet_name,
                         "sku": sku,
                         "bu": _cell(row, mapping, "bu") or "",
                         "bu_name": _cell(row, mapping, "bu_name") or "",

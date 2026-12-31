@@ -75,7 +75,7 @@ def scenario_oos(line: dict, params: dict) -> dict:
 
 
 def what_if(line: dict, master_row: dict, base_settings: dict, base_forecast: dict, rules: RuleBook,
-            policy: dict, events: list[dict], changes: dict) -> dict:
+            policy: dict, events: list[dict], changes: dict, specs: dict | None = None) -> dict:
     """Recompute one SKU under a user scenario without touching stored state."""
     policy = validate_policy_params(policy)
     settings = dict(base_settings)
@@ -101,7 +101,8 @@ def what_if(line: dict, master_row: dict, base_settings: dict, base_forecast: di
     if changes.get("lead_weeks") not in (None, ""):
         master["lead_days"] = float(changes["lead_weeks"]) * 7
     lines = replenish.compute_plan([master], {master["sku"]: settings}, {master["sku"]: forecast},
-                                   {master["sku"]: overrides} if overrides else {}, rules, policy, events)
+                                   {master["sku"]: overrides} if overrides else {}, rules, policy, events,
+                                   specs=specs)
     result = lines[0]
     if settings.get("_exact_cases") is not None:
         exact = max(0, int(settings["_exact_cases"]))

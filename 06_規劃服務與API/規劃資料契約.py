@@ -65,7 +65,7 @@ RULE_TYPES = (
 
 RULE_SCOPES = ("sku", "brand", "supplier", "supplier_coo", "global")
 
-RULE_STATUSES = ("confirmed", "unconfirmed", "provisional")
+RULE_STATUSES = ("confirmed", "unconfirmed", "provisional", "superseded", "disabled")
 
 CONTAINERS = ("20ft", "40ft")
 
@@ -80,51 +80,41 @@ BLOCK_KINDS = {
     "unclassified": "未分類（不套用）",
 }
 
-DEFAULT_POLICY_PARAMS = {
-    # All defaults are provisional until a business owner confirms them.
-    "band": 0.20,  # planner-set band half width b
-    "review_weeks_default": 2,  # used only when no supplier x COO cadence exists
-    "safety_min_weeks_default": 1,  # human minimum S_min default
-    "service_target": 0.95,  # target label for band calibration advice
-    "min_calibration_samples": 30,
-    "weights": {"demand": 0.4, "minimum": 0.3, "fill": 0.3},
-    "rates": {
-        "purchase": True,  # use WAC x units when WAC is available
-        "freight_per_container": None,
-        "handling_per_pallet": None,
-        "holding_per_unit_week": None,
-        "shortage_per_unit_week": None,
-        "waiting_per_pallet_week": None,
-        "waste_per_unit": None,
-    },
-    "scenario_count": 200,
-    "scenario_seed": 20261230,
-    "containers_per_group": 1,
-    "allow_group_topup": False,
-}
+import 規劃參數 as param_registry
+
+# Policy defaults are derived from the single parameter registry (規劃參數.py).
+DEFAULT_POLICY_PARAMS = param_registry.policy_defaults()
 
 POLICY_PARAM_KEYS = tuple(DEFAULT_POLICY_PARAMS.keys())
 
 
 def validate_policy_params(params: dict) -> dict:
-    """Validate a candidate policy. Rates (unit-bearing) and weights (unitless) are separate."""
+    """Validate a candidate policy. Rates (unit-bearing) and weights (unitless) are separate.
+
+    Unknown keys (e.g. removed legacy parameters) are dropped so old stored policies keep working.
+    """
     if not isinstance(params, dict):
         raise ContractError("POLICY_INVALID", "policy params must be an object", "params")
-    merged = {**DEFAULT_POLICY_PARAMS, **params}
+    merged = {**DEFAULT_POLICY_PARAMS, **{k: v for k, v in params.items() if k in DEFAULT_POLICY_PARAMS}}
     # nested groups are merged key-by-key so an older/partial policy keeps default keys it did not mention
     for group in ("weights", "rates"):
         if isinstance(params.get(group), dict):
-            merged[group] = {**DEFAULT_POLICY_PARAMS[group], **params[group]}
+            base = DEFAULT_POLICY_PARAMS[group]
+            merged[group] = {**base, **{k: v for k, v in params[group].items() if k in base}}
     b = merged.get("band")
-    if not isinstance(b, (int, float)) or not (0 <= b < 1):
+    if not isinstance(b, (int, float)) or isinstance(b, bool) or not (0 <= b < 1):
         raise ContractError("POLICY_INVALID", "band must be in [0, 1)", "band")
     for key in ("review_weeks_default", "safety_min_weeks_default"):
         v = merged.get(key)
         if not isinstance(v, int) or isinstance(v, bool) or v < 0 or v > 52:
             raise ContractError("POLICY_INVALID", f"{key} must be an integer week count", key)
     st = merged.get("service_target")
-    if not isinstance(st, (int, float)) or not (0 < st < 1):
+    if not isinstance(st, (int, float)) or isinstance(st, bool) or not (0 < st < 1):
         raise ContractError("POLICY_INVALID", "service_target must be in (0, 1)", "service_target")
+    mcs = merged.get("min_calibration_samples")
+    if not isinstance(mcs, int) or isinstance(mcs, bool) or mcs < 0:
+        raise ContractError("POLICY_INVALID", "min_calibration_samples must be a non-negative integer",
+                            "min_calibration_samples")
     weights = merged.get("weights")
     if not isinstance(weights, dict):
         raise ContractError("POLICY_INVALID", "weights must be an object", "weights")
@@ -139,14 +129,24 @@ def validate_policy_params(params: dict) -> dict:
     rates = merged.get("rates")
     if not isinstance(rates, dict):
         raise ContractError("POLICY_INVALID", "rates must be an object", "rates")
+    if not isinstance(rates.get("purchase"), bool):
+        raise ContractError("POLICY_INVALID", "rates.purchase must be true or false", "rates.purchase")
     for k in ("freight_per_container", "handling_per_pallet", "holding_per_unit_week",
-              "shortage_per_unit_week", "waiting_per_pallet_week", "waste_per_unit"):
+              "shortage_per_unit_week", "waste_per_unit"):
         v = rates.get(k)
         if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0):
             raise ContractError("POLICY_INVALID", f"rate {k} must be a non-negative number or null", f"rates.{k}")
+    ct = merged.get("container_type")
+    if ct not in CONTAINERS:
+        raise ContractError("POLICY_INVALID", f"container_type must be one of {CONTAINERS}", "container_type")
+    if not isinstance(merged.get("allow_group_topup"), bool):
+        raise ContractError("POLICY_INVALID", "allow_group_topup must be true or false", "allow_group_topup")
     sc = merged.get("scenario_count")
     if not isinstance(sc, int) or isinstance(sc, bool) or not (0 <= sc <= 5000):
         raise ContractError("POLICY_INVALID", "scenario_count must be an integer in 0..5000", "scenario_count")
+    seed = merged.get("scenario_seed")
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        raise ContractError("POLICY_INVALID", "scenario_seed must be a non-negative integer", "scenario_seed")
     return merged
 
 
@@ -269,6 +269,9 @@ class ApprovalEvent:
     model_version: str = ""
     policy_version: str = ""
     ai_cases: int | None = None
+    approved_supplier: str = ""
+    approved_order_week: int | None = None
+    seq: int = 0
 
     def to_dict(self):
         return asdict(self)
