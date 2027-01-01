@@ -1,0 +1,4 @@
+{
+  "functions": {"api/index.py":{"includeFiles":"平台/**","maxDuration":60}},
+  "rewrites":[{"source":"/(.*)","destination":"/api/index"}]
+}

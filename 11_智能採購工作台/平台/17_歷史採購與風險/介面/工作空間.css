@@ -1,0 +1,606 @@
+/* PARKnSHOP workspace — shared shell and purchasing components. */
+html.workspaceUI {
+ --canvas:#f7f8fa; --paper:#fff; --ink:#171d26; --muted:#59616e; --rule:#dfe3e8; --action:#123b72;
+ --ok:#06734e; --check:#6c5000; --alert:#b42318; --surface:#f8f9fb; --select:#edf3fa;
+ --navy:#0b1936; --yellow:#ffd229; --brand-red:#eb1f33; --radius:6px; --control:5px; --pad:clamp(24px,2.2vw,32px); --gap:16px;
+ --ease-out:cubic-bezier(.23,1,.32,1); --ease-drawer:cubic-bezier(.32,.72,0,1);
+ --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","Microsoft JhengHei",sans-serif;
+}
+html.workspaceUI:lang(zh-CN){--font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+
+/* Navigation and typography */
+html.workspaceUI body{
+ --ink:inherit;--muted:inherit;--line:var(--rule);--dim:var(--muted);--blue:var(--action);
+ color:var(--ink);background:var(--canvas);font:14px/1.5 var(--font);font-variant-numeric:tabular-nums;
+}
+.workspaceUI ::selection{background:#d9e6f6;color:#102944}
+.workspaceUI :focus-visible{outline:2px solid #346ba1;outline-offset:2px}
+.workspaceUI :is(#buyer,#dataNav) svg{display:inline-block;width:17px;height:17px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+.workspaceUI body #app{padding:24px 0 32px;overflow-wrap:normal}
+.workspaceUI #buyer{word-break:normal;text-wrap:pretty}
+.workspaceUI body #app #buyer :is(h1,h2,h3){color:var(--ink);font-weight:600;letter-spacing:normal;margin:0;line-height:1.4}
+.workspaceUI body #app #buyer h1{font-size:24px}
+.workspaceUI body #app #buyer h2,.workspaceUI body #app #buyer h3{font-size:16px}
+.workspaceUI #buyer small{font-size:12px;color:var(--muted)}
+.workspaceUI #buyer b{font-weight:600}
+.workspaceUI #buyer .pagehead{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 16px;margin-bottom:20px}
+.workspaceUI .planning{grid-column:2;grid-row:1;justify-content:end}
+.workspaceUI .basis{border-radius:var(--control);padding:5px 10px;color:#475467;background:#ebeef2;white-space:nowrap;font-size:12px}
+.workspaceUI .sourceNote{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.workspaceUI #buyer .tag{display:inline-flex;align-items:center;flex:none;gap:5px;background:#f0f2f5;color:#475467;border-radius:5px;padding:2px 7px;white-space:nowrap;font-size:12px;line-height:17px;font-weight:500}
+.workspaceUI #buyer .sourceNote .tag{background:#e4e9f1;color:var(--action)}
+.workspaceUI #buyer .tag.bad{background:#fff0ee;color:var(--alert);margin-inline-start:6px}
+.workspaceUI #buyer .tag.good{background:#e9f7f0;color:var(--ok)}
+.workspaceUI #buyer .tag.check{background:#fff4dc;color:var(--check)}
+.workspaceUI #buyer .tag:is(.good,.check)::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.workspaceUI :is(button,select,input,td,summary){transition:background-color 150ms var(--ease-out),color 150ms var(--ease-out),border-color 150ms var(--ease-out)}
+.workspaceUI #buyer :is(input:not([type=checkbox]),select,button){font:500 13px/1.45 var(--font);font-variant-numeric:tabular-nums;border-radius:var(--control);padding:7px 12px;min-height:36px;border:1px solid #d4d9e1;background:var(--paper);color:#344054}
+.workspaceUI #buyer button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.workspaceUI #buyer input::placeholder{color:var(--muted);opacity:1}
+.workspaceUI #buyer button.primary{background:var(--action);border-color:var(--action);color:white}
+.workspaceUI #buyer button:disabled{color:#818b9b;background:#f8f9fb;border-color:var(--rule);opacity:1}
+.workspaceUI #buyer button[aria-expanded=true]{background:var(--select);border-color:var(--action)}
+.workspaceUI body #app #buyer :is(.panel,.surface,.indicators){background:white;border:1px solid var(--line);border-radius:var(--radius);box-shadow:none;min-width:0}
+.workspaceUI body #app #buyer #config{padding:20px;margin-bottom:20px}
+.workspaceUI #buyer #config label{font-size:13px;color:#475467}
+.workspaceUI #buyer details summary{cursor:pointer;color:var(--action);font-size:14px;font-weight:600}
+/* Task strip and work area */
+.workspaceUI .indicators{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:hidden;margin-bottom:var(--gap)}
+.workspaceUI #buyer .indicators button{position:relative;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;border:0;padding:16px 20px;border-radius:0}
+.workspaceUI .indicators button+button:before{content:"";position:absolute;left:0;inset-block:17px;width:1px;background:var(--line)}
+.workspaceUI .indicators span{display:flex;align-items:center;gap:8px;color:#475467}
+.workspaceUI .indicators strong{color:var(--ink);font-size:28px;line-height:1.18;font-weight:600}
+.workspaceUI #buyer .indicators small{font-weight:400;margin-left:2px}
+.workspaceUI #buyer [data-stat=now] svg{color:var(--ok)}
+.workspaceUI #buyer [data-stat=review] svg,.workspaceUI #buyer .amber{color:var(--check)}
+.workspaceUI #buyer :is([data-stat=urgent],[data-stat=alerts]) svg,.workspaceUI #buyer .gap{color:var(--alert)}
+.workspaceUI .deskGrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap)}
+.workspaceUI .priority{grid-column:span 8;display:flex;flex-direction:column;overflow:hidden}
+.workspaceUI .priority>.row{padding:12px 20px}
+.workspaceUI #buyer .priority .jump,.workspaceUI #buyer .coverage button{border:0;background:none;color:var(--action);padding:4px 0;min-height:30px}
+.workspaceUI #buyer .coverage{display:flex;flex-wrap:wrap;gap:4px 22px;padding:10px 20px;margin-top:auto}
+.workspaceUI #buyer .coverage button{color:#475467;font-size:12px}
+.workspaceUI .charges{grid-column:span 4;align-self:start;overflow:hidden}
+.workspaceUI .charges section{padding:20px}
+.workspaceUI .charges section+section{border-top:1px solid var(--line)}
+.workspaceUI .charges section>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.workspaceUI .charges section>div:not(.row){color:#475467;margin-top:14px;font-size:13px}
+.workspaceUI .charges section b{font-size:14px;white-space:nowrap;color:var(--ink)}
+.workspaceUI .charges section:nth-child(2)>div:last-child{border-top:1px solid var(--line);color:var(--ink);padding-top:14px;font-weight:600}
+.workspaceUI .charges section:nth-child(2)>div:last-child b{font-size:16px}
+.workspaceUI .charges strong{display:block;margin-top:8px;font-size:23px;font-weight:600}
+.workspaceUI .charges strong.spend{font-size:clamp(23px,2vw,28px)}
+.workspaceUI .saving.positive strong{color:var(--ok)}
+.workspaceUI #buyer .charges .saving small{display:block;margin-top:6px}
+
+/* Lists: selection, filter and sticky column groups */
+html.workspaceUI body #app #buyer .tasks{padding:0!important;margin:0;overflow:hidden}
+.workspaceUI #buyer .tasks>.row{padding:16px 20px 12px}
+.workspaceUI #buyer #count{font-size:13px;font-weight:400;margin-left:6px}
+.workspaceUI #buyer .filters{padding:0 20px 16px}
+.workspaceUI #buyer .lookup{position:relative;flex:1;min-width:220px}
+.workspaceUI #buyer .lookup svg{position:absolute;top:50%;transform:translateY(-50%);left:11px;color:var(--muted)}
+.workspaceUI #buyer #term{width:100%;padding-left:36px;min-width:0}
+.workspaceUI #buyer .filters select{max-width:24%;text-overflow:ellipsis}
+.workspaceUI #buyer .spaced{padding:10px 20px;margin:0}
+.workspaceUI #buyer #tasks .scroll{max-height:clamp(320px,100dvh - 336px,780px)}
+.workspaceUI #app #buyer .priority .scroll{max-height:none}
+.workspaceUI #buyer .scroll{scrollbar-color:#bcc4d0 var(--surface);scrollbar-width:thin}
+.workspaceUI #app #buyer .scroll table{width:100%;margin:0;table-layout:auto;border-collapse:separate;border-spacing:0}
+.workspaceUI #app #buyer .scroll tr>:is(th,td){background:white;height:48px;padding:4px 10px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line);line-height:1.45;white-space:nowrap;text-align:right;max-width:none}
+.workspaceUI #app #buyer .scroll tr>th,.workspaceUI #app #buyer #tasks .scroll tr>th:nth-child(2){height:40px;background:var(--surface);color:#475467;font-weight:500;border-top:1px solid var(--line)}
+.workspaceUI #app #buyer .scroll tr>:first-child{width:auto;text-align:left;box-shadow:none;padding-left:20px}
+.workspaceUI #app #buyer .scroll tr>:last-child{padding-right:20px}
+.workspaceUI #app #buyer .priority tr>:is(:nth-child(2),:nth-child(3),:last-child){text-align:left}
+.workspaceUI #app #buyer .priority tr>:last-child{padding-left:24px}
+.workspaceUI #app #buyer .scroll td small{display:block;font-size:12px;line-height:1.5;font-weight:400}
+.workspaceUI #app #buyer #tasks .scroll tr>:first-child{width:42px;min-width:42px;max-width:42px;padding:0 4px 0 16px;vertical-align:middle}
+.workspaceUI #app #buyer #tasks .scroll tr>:nth-child(2){left:42px;text-align:left;box-shadow:1px 0 var(--line)}
+.workspaceUI #app #buyer #tasks .scroll tr>:nth-child(3),.workspaceUI #app #buyer #tasks .scroll tr>:last-child{text-align:left;padding-left:20px}
+.workspaceUI #app #buyer #tasks .scroll tr>td input{accent-color:var(--action)}
+.workspaceUI #app #buyer #tasks input{width:15px;height:15px;vertical-align:middle;cursor:pointer;margin:0;accent-color:var(--action)}
+.workspaceUI #app #buyer #tasks tr:has(:checked) td{background:var(--select)}
+.workspaceUI #app #buyer #tasks td b{font-size:13px;line-height:1.5;font-weight:500}
+.workspaceUI #app #buyer #tasks td:nth-child(6):has(small){color:inherit}
+.workspaceUI #app #buyer #tasks td:nth-child(6):has(small.gap) small{color:var(--alert)}
+.workspaceUI #buyer .scroll button:is([data-sort],.skuLink){border:0;padding:0;min-height:0;background:transparent;color:inherit;font-weight:inherit;gap:3px;border-radius:2px}
+.workspaceUI #buyer .scroll button.skuLink{color:var(--action);font-weight:600}
+.workspaceUI #buyer .scroll button svg{height:14px;width:14px;color:var(--muted)}
+.workspaceUI #buyer .scroll th[aria-sort] button,.workspaceUI #buyer .scroll th[aria-sort] svg{color:var(--action);font-weight:600}
+.workspaceUI #buyer .empty{text-align:center;padding:24px}
+.workspaceUI #buyer #tasks .spaced{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.workspaceUI #buyer #tasks .spaced button{font-size:16px;min-height:32px;padding:2px 10px}
+.workspaceUI #buyer .feedback{position:fixed;z-index:50;top:calc(var(--bar-height) + 16px);right:20px;display:flex;align-items:center;gap:8px;padding:12px 16px;max-width:calc(100vw - 40px);background:var(--action);color:white;border-radius:6px;animation:buyerFade 160ms var(--ease-out)}
+.workspaceUI #buyer .feedback.failed{background:#fff1ee;border:1px solid #fcc6bd;color:#94251c}
+/* Native modal focus handling, edge sheet presentation */
+.workspaceUI #app #buyer #detail{margin:0 0 0 auto;inset:0;width:min(680px,100vw);max-width:100vw;max-height:100dvh;height:100dvh;padding:0 24px 28px;overflow:auto;color:var(--ink);border-radius:0}
+.workspaceUI #buyer #detail[open]{animation:buyerDrawer 180ms var(--ease-drawer)}
+.workspaceUI #buyer #detail::backdrop{background:rgb(24 34 48 / 28%);animation:buyerFade 150ms var(--ease-out)}
+.workspaceUI #buyer #detail .sticky{z-index:8;padding:16px 0;gap:8px}
+.workspaceUI #buyer #skuName small{font-weight:400;display:block;margin-top:4px}
+.workspaceUI #buyer #detail #close{padding:6px;width:36px;border-color:transparent}
+.workspaceUI #buyer #detail p{font-size:13px;line-height:1.65;margin:12px 0;color:#475467}
+.workspaceUI #buyer #detail :is(.calc,.context){border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:6px;padding:14px;font-size:13px}
+html.workspaceUI body #app #buyer #detail details{margin:0;border:0;border-radius:0;padding:0!important;border-bottom:1px solid var(--line)}
+.workspaceUI #buyer #detail summary{margin:0;padding:14px 0}
+.workspaceUI #buyer #detail details[open]{padding-bottom:12px}
+.workspaceUI #buyer #detail details[open]>:not(summary){animation:buyerFade 160ms var(--ease-out)}
+.workspaceUI #buyer #detail #draft{display:grid;grid-template-columns:90px 156px 1fr auto;gap:10px;padding:16px 0}
+.workspaceUI #buyer #detail label{min-width:0;font-size:13px;color:#475467}
+.workspaceUI #buyer #detail :is(input,select){width:100%}
+.workspaceUI #buyer #detail #skuRule{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.workspaceUI body #app #buyer #detail h3{margin:20px 0 8px}
+.workspaceUI #app #buyer #detail .scroll tr>:is(th,td){height:38px;padding:7px 10px}
+.workspaceUI #buyer .skeleton{color:var(--muted);font-size:13px}
+.workspaceUI .skeleton:before,.workspaceUI .skeleton i,.workspaceUI .skeleton div:before{content:"";display:block;background:#e7eaf0;border-radius:6px;height:30px;width:200px;margin-bottom:8px}
+.workspaceUI .skeleton div{display:grid;gap:16px;margin-top:20px}
+.workspaceUI .skeleton .split{grid-template-columns:2fr 1fr}
+.workspaceUI .skeleton div:before{grid-column:1/-1;width:100%;height:92px;margin:0}
+.workspaceUI .skeleton i{height:48vh;width:100%;background:repeating-linear-gradient(white 0 17px,#ecf0f5 17px 32px,white 32px 52px);border:16px solid white}
+@keyframes buyerDrawer{from{transform:translateX(32px);opacity:.4}}
+@keyframes buyerFade{from{opacity:0}}
+@media(hover:hover){
+ .workspaceUI #buyer button.primary:not(:disabled):hover{background:#102d4f;color:white}
+ .workspaceUI #app #buyer .scroll tbody tr:hover td,.workspaceUI #app #buyer #tasks .scroll tbody tr:hover td{background:#f4f7fb}
+ .workspaceUI #app #buyer #tasks .scroll tbody tr:has(:checked):hover td{background:#e5eef9}
+ .workspaceUI #buyer :is(.jump,.coverage button,.skuLink):hover{text-decoration:underline;text-underline-offset:3px}
+}
+@media(prefers-reduced-motion:reduce){html.workspaceUI *,html.workspaceUI *::backdrop{transition:none!important;animation:none!important}}
+@media(max-width:1150px){
+ .workspaceUI .deskGrid>*{grid-column:1/-1}
+ .workspaceUI .charges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .workspaceUI .charges section+section{border:0;border-left:1px solid var(--line)}
+ .workspaceUI #buyer .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+ .workspaceUI #buyer .filters .lookup{grid-column:1/-1}
+ .workspaceUI #buyer .filters select{max-width:100%}
+ .workspaceUI #buyer .indicators button{padding:14px 12px;justify-content:space-between}
+ .workspaceUI .indicators span{gap:5px}
+}
+@media(max-width:900px){
+ .workspaceUI .charges{grid-template-columns:1fr 1fr}
+ .workspaceUI .charges section:nth-child(2){grid-row:span 2}
+ .workspaceUI .charges section:last-child{border:0;border-top:1px solid var(--line)}
+ .workspaceUI #buyer .indicators span svg{display:none}
+ .workspaceUI #buyer .indicators button{padding:12px}
+ .workspaceUI #app #buyer .priority .scroll tr>:is(th,td){padding-inline:9px}
+}
+@media(max-width:700px){
+ html.workspaceUI{--pad:16px;--gap:16px}
+ .workspaceUI body #app{padding-top:16px}
+ .workspaceUI #buyer .pagehead{display:flex;flex-direction:column;align-items:start;gap:10px;margin-bottom:16px}
+ .workspaceUI .planning{justify-content:start;flex-wrap:wrap}
+ .workspaceUI .indicators{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspaceUI .indicators button:first-child{grid-column:1/-1;flex-direction:row!important;align-items:center!important}
+ .workspaceUI .indicators button+button{border-top:1px solid var(--line)!important}
+ .workspaceUI .indicators strong{font-size:24px}
+ .workspaceUI .charges{display:block}
+ .workspaceUI .charges section+section{border:0;border-top:1px solid var(--line)}
+ .workspaceUI #buyer .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspaceUI #buyer .filters,.workspaceUI #buyer .tasks>.row{padding-inline:12px}
+ .workspaceUI #buyer .tasks button{padding:6px 8px}
+ .workspaceUI #buyer #detail #draft{grid-template-columns:1fr 1.6fr}
+ .workspaceUI #app #buyer #detail{padding-inline:16px}
+ .workspaceUI #buyer #detail #draft .grow{grid-column:1/-1}
+ .workspaceUI #buyer #detail #draft button{grid-column:1/-1}
+ .workspaceUI #buyer .priority>.row,.workspaceUI #buyer .coverage{padding-inline:12px}
+ .workspaceUI #buyer .coverage{gap:4px 12px}
+}
+
+/* Keep selection in the heading instead of pushing the work list down. */
+.workspaceUI #buyer .pagehead{grid-template-columns:auto 1fr auto}
+.workspaceUI #buyer .planning{grid-column:3}
+.workspaceUI #activeSelection{grid-area:1/2;display:flex;flex-wrap:wrap;align-items:center;font-size:12px;color:#475467;gap:4px 12px}
+.workspaceUI #buyer #activeSelection button{min-height:28px;padding:3px 7px;font-size:12px;color:var(--action);background:transparent}
+.workspaceUI #buyer #activeSelection:empty{display:none}
+.workspaceUI #buyer .impactRow{display:flex;gap:8px 24px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px;margin-top:12px;font-size:12px;color:var(--muted)}
+.workspaceUI #buyer .impactRow b{display:block;color:var(--ink);font-size:14px;white-space:nowrap;margin-top:4px}
+.workspaceUI #buyer .indicators button:hover:not(:disabled){background-color:#f8fafc}
+.workspaceUI #buyer .indicators button:focus-visible{outline-offset:-3px}
+.workspaceUI #buyer .scroll button.skuLink:focus-visible{outline-offset:1px}
+.workspaceUI #buyer .scroll td .amber{color:var(--check)}
+.workspaceUI #buyer :is(.priority,.tasks) .scroll{overscroll-behavior-x:contain}
+@media(min-width:1151px){
+ .workspaceUI .deskGrid:has(.priority tr:nth-child(8)) .charges{align-self:stretch;display:grid;grid-template-rows:auto 1fr auto}
+ .workspaceUI .deskGrid:has(.priority tr:nth-child(8)) .charges section{display:flex;flex-direction:column;justify-content:space-between;padding:23px 20px}
+ .workspaceUI .charges section>div:not(.row){margin-top:16px}
+}
+@media(min-width:1151px) and (max-width:1360px){
+ .workspaceUI #app #buyer .priority .scroll tr>:is(th,td){padding-inline:9px}
+ .workspaceUI #app #buyer .priority .scroll tr>:first-child{padding-left:16px}
+ .workspaceUI #app #buyer .priority .scroll tr>:last-child{padding-right:16px}
+ .workspaceUI #app #buyer #tasks .scroll tr>:is(th,td):not(:first-child){padding-inline:8px}
+}
+@media(max-width:1000px){
+ .workspaceUI #buyer #activeSelection:not(:empty){grid-area:3/1/auto/-1}
+ .workspaceUI #buyer .filters select{width:100%}
+}
+@media(max-width:900px){
+ .workspaceUI #app #buyer .priority .scroll tr>:is(th,td){padding-inline:7px}
+ .workspaceUI #app #buyer .priority .scroll .bad{margin-left:2px;padding-inline:4px}
+}
+@media(max-width:700px){
+ .workspaceUI #buyer .tasks .tools button{font-size:12px}
+ .workspaceUI #buyer .filters select{padding-inline:6px}
+ .workspaceUI #buyer :is(.sourceNote,.basis){font-size:12px}
+ .workspaceUI #buyer #detail .sticky{position:static}
+ .workspaceUI #buyer #detail #close{position:absolute;right:12px;top:12px}
+ .workspaceUI #buyer #detail #skuName{max-width:calc(100% - 38px)}
+}
+
+
+/* The seven routes share one bar. Abbreviate English labels before reducing spacing. */
+html.workspaceUI body :is(main,header .bar,#focusLine,.sections,.segments){
+ width:min(1620px,100% - 2 * var(--pad));margin-inline:auto
+}
+html.workspaceUI{--bar-height:56px}
+html.workspaceUI body header #nav .mobileName{display:none}
+html.workspaceUI body header{position:sticky;top:0;z-index:40;color:white;background:var(--navy)}
+html.workspaceUI body header .bar{min-height:56px;gap:6px;font-size:14px;letter-spacing:normal}
+html.workspaceUI body header .brand{font:650 18px/20px var(--font);letter-spacing:-.35px;padding-right:22px;border-right:1px solid #ffffff70;margin-right:12px}
+html.workspaceUI body header .brand i{width:24px;height:13px;transform:none;background:linear-gradient(to right,var(--brand-red) 42%,#1650a9 42% 58%,var(--yellow) 58%);margin:0 7px 0 0}
+html.workspaceUI body header #nav{flex:1 0 auto;margin:0;justify-content:space-around;gap:0}
+html.workspaceUI body header #nav button{position:relative;height:56px;padding:0 8px;letter-spacing:0;font-weight:500;color:white;background:none;border:none}
+html.workspaceUI body header #nav button.on:after{content:"";position:absolute;bottom:0;left:6px;right:6px;height:3px;background:var(--yellow)}
+html.workspaceUI body header #nav button:hover,html.workspaceUI body header :is(#dataNav,#lang):hover,
+html.workspaceUI body header #dataNav.on{background:#ffffff17}
+html.workspaceUI body header :is(#dataNav,#lang){color:white;background:transparent;font:500 12px/18px var(--font);border:1px solid transparent;padding:5px;min-width:30px;height:32px;flex:none;border-radius:4px}
+html.workspaceUI body header #lang{border-color:#ffffff45}
+html.workspaceUI body header #dataNav span{display:none}
+html.workspaceUI body header #localTime{background:none;border:0;border-right:1px solid #ffffff47;margin-left:16px;color:#f1f4fa;font-weight:400;font-size:12px;padding:0 14px 0 0}
+.workspaceUI header #localTime:before{content:"";display:inline-block;vertical-align:-2px;width:14px;height:14px;margin-right:7px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='1.5'%3E%3Crect x='2' y='4' width='16' height='14' rx='2'/%3E%3Cpath d='M2 8h16M6 1v6m8-6v6'/%3E%3C/svg%3E") center/contain}
+.workspaceUI header :focus-visible{outline-color:var(--yellow);outline-offset:-3px}
+html.workspaceUI body header .bar #nav .abbrev{display:inline}
+html.workspaceUI body header .bar #nav .fullName{display:none}
+@media(min-width:1610px){
+ html.workspaceUI body header .bar #nav .abbrev{display:none}
+ html.workspaceUI body header .bar #nav .fullName{display:inline}
+}
+@media(max-width:1320px){
+ html.workspaceUI body header .bar{font-size:13px;gap:3px}
+ html.workspaceUI body header #nav button{padding-inline:5px}
+ html.workspaceUI body header .brand{padding-right:12px;margin-right:4px;font-size:16px}
+ html.workspaceUI body header #localTime{margin-left:6px;padding-right:6px}
+}
+@media(min-width:1024px) and (max-width:1150px){
+ html.workspaceUI{--pad:16px}
+ html.workspaceUI body header .brand{padding:0;border:0}
+ html.workspaceUI body header .bar{font-size:12px;gap:2px}
+ html.workspaceUI body header #nav button{padding-inline:3px}
+ html.workspaceUI body header #localTime{width:91px;white-space:normal;text-align:center;line-height:16px}
+ .workspaceUI header #localTime:before{display:none}
+}
+@media(max-width:1023px){
+ html.workspaceUI{--bar-height:86px}
+ html.workspaceUI body header .bar:has(#nav){
+  display:grid;grid-template-areas:"brand date data lang" "nav nav nav nav";
+  grid-template-columns:auto 1fr auto auto;grid-template-rows:46px 40px;gap:0 6px
+ }
+ html.workspaceUI body header .brand{grid-area:brand;padding:0;border:0}
+ html.workspaceUI body header #localTime{grid-area:date;margin-left:auto;padding-right:12px}
+ html.workspaceUI body header #dataNav{grid-area:data}
+ html.workspaceUI body header #lang{grid-area:lang}
+ html.workspaceUI body header .bar #nav{
+  grid-area:nav;display:flex;justify-content:space-between;align-items:stretch;
+  border-top:1px solid #ffffff20;width:100%;flex-wrap:nowrap
+ }
+ html.workspaceUI body header .bar #nav button{height:39px;flex:1 0 auto;padding:0 3px;font-size:13px}
+ html.workspaceUI[lang=en] body header .bar #nav button{font-size:12px}
+}
+@media(max-width:679px){
+ html.workspaceUI{--bar-height:119px}
+ html.workspaceUI body header .bar:has(#nav){grid-template-rows:44px 75px}
+ html.workspaceUI body header .bar #nav{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+ html.workspaceUI body header .bar #nav button{grid-column:span 3;height:37px;padding:0}
+ html.workspaceUI body header .bar #nav button:nth-child(n+5){grid-column:span 4}
+ html.workspaceUI body header .bar #nav .abbrev{display:none}
+ html.workspaceUI body header .bar #nav .mobileName{display:inline}
+}
+@media(max-width:660px){
+ html.workspaceUI body header .brand{padding:0;border:none;font-size:15px}
+ html.workspaceUI body header #lang{padding:2px}
+ html.workspaceUI body header #localTime{font-size:0;padding:0;border:0}
+ .workspaceUI header #localTime:before{content:attr(data-short);background:none;font-size:12px;vertical-align:middle;width:auto;height:auto;margin:0}
+}
+@media(max-width:500px){
+ html.workspaceUI body header .brand{font-size:13px;margin:0}
+ html.workspaceUI body header .bar:has(#nav){column-gap:2px}
+}
+@media(max-width:374px){html.workspaceUI body header .brand{font-size:0}}
+@media(max-width:355px){html.workspaceUI body header #lang{width:56px}}
+/* Shared controls and lists */
+html.workspaceUI body #app{color:var(--ink);padding-top:20px;font-size:14px}
+.workspaceUI :where(#app,#subbar) :is(h1,h2,h3,strong,b,button){letter-spacing:normal}
+.workspaceUI :is(#app,#subbar,#focusLine) {--line:var(--rule);--blue:var(--action)}
+.workspaceUI #app :is(#study,#perf,#inbound,#supply,#management){color:var(--ink)}
+html.workspaceUI body #app :is(h1,#buyer h1){font-size:24px;line-height:1.4;font-weight:600;color:var(--ink);margin:0;letter-spacing:normal}
+html.workspaceUI body #app h2{font-size:16px;line-height:1.45;font-weight:600;color:var(--ink)}
+html.workspaceUI body #app h3{font-size:15px;font-weight:600;color:var(--ink)}
+.workspaceUI #app p,.workspaceUI #app small{color:var(--muted);line-height:1.6;font-size:13px}
+.workspaceUI #app small{font-size:12px}
+html.workspaceUI body #app :is(.panel,.stats,.catalog,.option14,.card){border:1px solid var(--rule);background:white;border-radius:var(--radius);box-shadow:none;padding:16px;min-width:0}
+.workspaceUI #app .panel{margin:16px 0}
+.workspaceUI #app :is(.kicker,.legend){color:var(--muted);font-size:12px;letter-spacing:0;font-weight:400}
+.workspaceUI #app :is(#supply,#perf,#inbound)>.row .kicker{display:none}
+.workspaceUI #app :is(.tools,.row){gap:8px}
+.workspaceUI #app :is(#perf,#study,#inbound,#supply) label{font:400 13px/1.55 var(--font);color:#404650}
+.workspaceUI #app :where(:not(#buyer,#buyer *)):is(button,.btn,input:not([type=checkbox],[type=radio],[type=range]),select),
+.workspaceUI #app :is(#study,#perf,#supply,#inbound) :is(button,select,input:not([type=checkbox],[type=radio],[type=range])),
+.workspaceUI #focusLine button,.workspaceUI #app #study .inf a{
+ font:500 13px/1.4 var(--font);font-variant-numeric:tabular-nums;color:var(--ink);border-radius:var(--control);padding:7px 11px;min-height:34px;max-width:100%;background:white;border:1px solid #d4d9e1;box-shadow:none
+}
+.workspaceUI #app input::placeholder{color:#646d7b;opacity:1}
+.workspaceUI #app input[type=checkbox]{accent-color:var(--action)}
+html.workspaceUI #app :is(button,.btn).primary,html.workspaceUI #app :is(#study,#perf,#supply,#inbound) button.primary{background:var(--action);border-color:var(--action);color:white}
+html.workspaceUI #app :is(button,.btn):disabled{opacity:1;color:#858d9a;border-color:var(--rule);background:#f6f7f9}
+html.workspaceUI #app #buyer #configure{background:#edf5ff;color:#123d78;border-color:#bed1ed}
+html.workspaceUI #app #buyer #configure[aria-expanded=true]{background:#deecff;border-color:#6e9acc}
+html.workspaceUI #app #buyer .basis{background:#edf0f4;color:#555e68;font-size:13px}
+html.workspaceUI body #app :is(.context,.notice,.sim,.pWarn,.takeaway,.amber:not(span),.dockSummary,.recalc){
+ color:#444d59;border:1px solid var(--rule);background:#fff;border-radius:5px;margin:12px 0;font-size:13px;padding:10px 14px;line-height:1.55
+}
+html.workspaceUI body #app :is(.takeaway.caution,.problem,.pWarn,.amber:not(span),#dockError:not(:empty)){color:#91251f;background:#fff7f6;border:1px solid #f0d6d4}
+html.workspaceUI #app :is(.tag,.stamp,#buyer .tag){font-weight:500;font-size:12px;border-radius:4px;line-height:17px;padding:2px 6px;white-space:nowrap}
+html.workspaceUI #app :is(.tag.check,.tag.amber,#buyer .tag.check){color:#201e14;background:var(--yellow);padding:1px 6px}
+html.workspaceUI #app #buyer .tag:is(.good,.check):before{display:none}
+html.workspaceUI #app #buyer .amber{color:#535962}
+html.workspaceUI #app :is(.tag.neutral,.stamp,.tag:not(.check,.bad,.good,.amber)){background:#eef1f5;color:#414958}
+html.workspaceUI body #app .scroll{overflow:auto;isolation:isolate;scrollbar-width:thin;scrollbar-color:#c1c7cf #f8fafc;max-width:100%;border-radius:4px}
+html.workspaceUI #app .scroll table{width:100%;background:white;border-collapse:separate;border-spacing:0;margin:0;line-height:1.4;font-size:13px}
+.workspaceUI #app :not(#buyer) .scroll{margin:12px 0 0}
+html.workspaceUI #app #buyer .scroll{margin:0}
+html.workspaceUI body #app .scroll table tr>:is(th,td){width:auto;padding:5px 10px;height:38px;border:0;border-bottom:1px solid var(--rule);text-align:right;color:var(--ink);font:400 13px/1.45 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
+html.workspaceUI body #app .scroll table tr>th,html.workspaceUI #app #buyer .scroll tr>th,html.workspaceUI #app #buyer #tasks .scroll tr>th:nth-child(2){font-weight:550;background:#f1f3f5;color:#333942;height:37px;position:sticky;top:0;z-index:2}
+html.workspaceUI body #app .scroll table tr>:first-child{position:sticky;left:0;z-index:1;text-align:left;box-shadow:1px 0 var(--rule)}
+html.workspaceUI body #app .scroll table tr>th:first-child,html.workspaceUI #app #buyer #tasks .scroll tr>th:nth-child(2){z-index:4}
+html.workspaceUI body #app .scroll table tr:is(.chosen,.pick) td{background:#ebf8f1;color:#125c42}
+html.workspaceUI #app #buyer .scroll .skuLink,html.workspaceUI #app #inbound button.skuLink,html.workspaceUI #app .scroll button.link{
+ font-weight:500;font-size:13px;color:#142335;padding:0;min-height:24px;background:none;border:0
+}
+html.workspaceUI #app :is(#buyer,#inbound) .scroll button.skuLink:hover{color:var(--action);text-decoration:underline}
+html.workspaceUI #app details>summary{font-size:14px;font-weight:550;color:#263344;cursor:pointer;padding:6px 0;margin:0}
+.workspaceUI #app details[open]>summary{margin-bottom:8px}
+.workspaceUI :is(#app,#subbar) *{scroll-margin-top:calc(var(--bar-height) + 14px)}
+.workspaceUI #app [hidden]{display:none!important}
+.workspaceUI #app .loadingRows{display:grid;padding:16px;gap:12px;border-radius:5px;background:white}
+.workspaceUI #app .loadingRows i{width:100%;height:20px;background:#f0f2f5;border-radius:4px}
+.workspaceUI #app .loadingRows i:first-child{width:45%}
+.workspaceUI #app .loadingRows i:last-child{width:75%}
+.workspaceUI #uiFeedback{position:fixed;top:calc(var(--bar-height) + 12px);right:20px;z-index:60;padding:12px 16px;color:white;background:var(--navy);border-radius:5px}
+@media(hover:hover){
+ html.workspaceUI #app :is(.btn,button):enabled:hover,html.workspaceUI #app .btn:hover{border-color:#7a92ac;color:var(--action);background:#f1f6fc}
+ html.workspaceUI #app :is(.btn,button).primary:hover{background:#0e2e58;color:white}
+ html.workspaceUI body #app .scroll table tbody tr:hover td{background:#f1f6fc}
+}
+
+/* The plan and order register use the same spreadsheet and task filters. */
+.workspaceUI #buyer .taskTabs,.workspaceUI .sections,.workspaceUI #study #nav17{display:flex;align-items:center;gap:18px;overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap}
+.workspaceUI #buyer .taskTabs{border-bottom:1px solid var(--line);padding:0 16px}
+html.workspaceUI #app #buyer .taskTabs button,.workspaceUI body .sections button,html.workspaceUI #app #study #nav17 button{
+ flex:none;padding:11px 5px 10px;color:#48505c;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;font-size:14px;font-weight:500;box-shadow:none
+}
+html.workspaceUI #app #buyer .taskTabs button[aria-pressed=true],.workspaceUI body .sections button.on,html.workspaceUI #app #study #nav17 button.sel{color:var(--ink);border-color:var(--yellow);font-weight:600}
+html.workspaceUI #app #buyer #tasks .scroll{max-height:clamp(320px,100dvh - 388px,790px)}
+html.workspaceUI #app #buyer #tasks tr.viewing td,html.workspaceUI #app #buyer #tasks tr:has(:checked) td,html.workspaceUI #app #buyer .priority tr.viewing td{background:#e3eeff}
+html.workspaceUI #app #buyer #tasks td b{font-weight:450}
+html.workspaceUI #app #buyer .indicators button{padding:14px 18px}
+html.workspaceUI #app #buyer .indicators strong{font-size:26px}
+.workspaceUI #queue{--follow-orange:#bd4e05}
+.workspaceUI #queue .indicators [data-stat=due] strong{color:var(--metric-blue)}
+.workspaceUI #queue .indicators [data-stat=now] strong{color:var(--metric-green)}
+.workspaceUI #queue .indicators [data-stat=review] strong{color:var(--metric-purple)}
+.workspaceUI #queue .indicators [data-stat=urgent] strong{color:var(--follow-orange)}
+.workspaceUI #queue .indicators [data-stat=alerts] strong{color:var(--po-red)}
+html.workspaceUI #app #buyer #queue .priority td:last-child small{color:var(--follow-orange)}
+.workspaceUI #app #buyer #queue .priority td:last-child small .amber{color:inherit}
+html.workspaceUI body #app #buyer #detail{
+ top:var(--bar-height);height:calc(100dvh - var(--bar-height));max-height:calc(100dvh - var(--bar-height));width:clamp(398px,30vw,464px);max-width:100vw;
+ border-left:1px solid var(--rule);padding-inline:20px;overscroll-behavior:contain;scroll-padding-top:64px
+}
+html.workspaceUI body #app #buyer #detail.expanded{width:min(632px,100vw)}
+html.workspaceUI #app #buyer #detail::backdrop{background:transparent}
+html.workspaceUI body #app #buyer #detail .sticky{padding:14px 0;gap:5px}
+html.workspaceUI #app #buyer #detail #skuName{font-size:20px}
+html.workspaceUI #app #buyer #detail .sticky button{font-size:12px;padding:6px 8px}
+html.workspaceUI #app #buyer #detail .sticky .tools{gap:4px}
+.workspaceUI #buyer .skuFacts .breach{display:grid;grid-template-columns:1fr 1fr;padding:18px 0;border-bottom:1px solid var(--line)}
+.workspaceUI #buyer .breach>div+div{padding-left:20px;border-left:1px solid var(--line)}
+.workspaceUI #buyer .breach small{display:block;margin-bottom:6px}
+.workspaceUI #buyer .breach strong{display:block;font-size:22px;font-weight:600}
+.workspaceUI #buyer .skuFacts dl{display:grid;grid-template-columns:1fr 1.1fr;gap:12px;font-size:14px;margin:0;padding:16px 0;border-bottom:1px solid var(--line)}
+.workspaceUI #buyer .skuFacts dd{font-weight:550;margin:0}
+.workspaceUI #buyer .skuFacts dt{color:#4b535e}
+html.workspaceUI #app #buyer #detail #fullSku{width:100%;color:var(--action);border-color:#92add1;margin:10px 0}
+.workspaceUI #buyer #detail:not(.expanded) #draft{grid-template-columns:1fr 1.5fr}
+.workspaceUI #buyer #detail:not(.expanded) #draft :is(.grow,button){grid-column:1/-1}
+.workspaceUI #buyer #detail #skuLimit{scroll-margin-top:22px}
+.workspaceUI #buyer #detail .feedback{max-width:calc(100% - 32px)}
+@media(min-width:1240px){
+ .workspaceUI[data-page=replenish] #app:has(#detail[open]:not(.expanded)){width:calc(100% - var(--pad) * 2 - clamp(398px,30vw,464px));margin-left:var(--pad)}
+ .workspaceUI #app:has(#detail[open]) #activeSelection{grid-area:1/2;gap:6px}
+ .workspaceUI #buyer:has(#detail[open]) #tasks .scroll tr>:is(th,td):not(:first-child){padding-inline:6px}
+}
+.workspaceUI #buyer #detail.expanded::backdrop{background:#18223020}
+html.workspaceUI #app #buyer #tasks td :is(b,small){line-height:1.38}
+html.workspaceUI body #app #poList .scroll table tr>td{height:41px}
+/* A single compact, equal four-cell component. */
+.workspaceUI .forecastHead,.workspaceUI #inbound .poHead{display:grid;align-items:center;gap:20px;grid-template-columns:minmax(0,1fr) minmax(330px,408px);background:white;padding:16px;border:1px solid var(--rule);border-radius:6px}
+.workspaceUI #app .quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;border:1px solid var(--rule);border-radius:5px;background:var(--rule);gap:1px;overflow:hidden;width:min(408px,100%)}
+html.workspaceUI #app .quad>div,html.workspaceUI #app #inbound .quad>button{display:flex;flex-direction:column;align-items:start;justify-content:center;gap:3px;background:white;border:0;border-radius:0;padding:9px 14px;min-height:64px;color:var(--ink);text-align:left}
+.workspaceUI #app .quad strong{font-size:19px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.workspaceUI #app .quad small{font-size:12px;line-height:1.35;font-weight:400}
+.workspaceUI #app .itemInfo h2{font-size:18px}
+.workspaceUI #app .obs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:7px 0 15px}
+.workspaceUI #app .itemInfo #planSku{margin:0}
+.workspaceUI #app .workspace,.workspaceUI #app .supplyFrame{grid-template-columns:264px minmax(0,1fr);gap:16px;margin-top:16px}
+.workspaceUI #app :is(.catalog,#supply aside){position:sticky;top:calc(var(--bar-height) + 16px);margin:0;align-self:start;max-height:calc(100dvh - var(--bar-height) - 34px);overflow:auto;scrollbar-width:thin}
+.workspaceUI #app #supply .supplyFrame aside{display:flex;flex-direction:column;gap:8px}
+.workspaceUI #app #supply aside :is(h3,#country,#lookup){margin:0;width:100%}
+.workspaceUI #app #directory{scrollbar-width:thin}
+.workspaceUI #app #directory h4{position:sticky;top:0;margin:0;padding:6px 8px;z-index:1;background:hsl(var(--origin-hue) 65% 92%);font-weight:550;color:hsl(var(--origin-hue) 54% 26%)}
+html.workspaceUI #app #supply #directory button,html.workspaceUI #app .catalog button.sku{border:0;border-bottom:1px solid var(--rule);border-radius:0;background:white;color:#434b58;box-shadow:none;padding:9px 8px;font-size:13px}
+.workspaceUI #app .catalog .sku b,.workspaceUI #app #directory strong{font-weight:500;color:var(--ink)}
+html.workspaceUI #app #supply #directory button.picked,html.workspaceUI #app .catalog button.sku.active{background:#e6effd;color:#18365b}
+html.workspaceUI #app #supply #directory button:hover,html.workspaceUI #app .catalog button.sku:hover{background:#eff4fb}
+.workspaceUI #app #report>.panel:first-child{margin-top:0}
+.workspaceUI #app #supply .byOrigin{display:block}
+.workspaceUI #app #supply #period{align-items:end}
+.workspaceUI #app #supply :is(#master,#sim),.workspaceUI #app #inbound .loadModes button{background:white;color:var(--ink)}
+html.workspaceUI #app #supply :is(#master,#sim).primary,html.workspaceUI #app #inbound .loadModes button.primary{color:var(--action);border-color:#a5bbd9;background:#eef5ff}
+.workspaceUI #app .loadModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0}
+.workspaceUI #app .loadModes button{height:100%}
+.workspaceUI #app #inbound .shipEmpty p{margin:8px 0 16px}
+.workspaceUI #app #inbound .lineEdit summary{font-size:14px;color:var(--ink);word-break:keep-all}
+.workspaceUI #app #inbound :is(.spec,.lot){background:#f6f7f9;border-radius:5px}
+.workspaceUI #app #inbound .fields{gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
+.workspaceUI #app #inbound .poHead{grid-template-columns:minmax(330px,408px) minmax(0,1fr)}
+.workspaceUI #app .poFilters{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.workspaceUI #app .poFilters strong{margin-left:10px}
+html.workspaceUI #app #inbound .poHead [data-state].active{background:#edf4ff;box-shadow:inset 0 -2px #254e82}
+html.workspaceUI #app #inbound .poHead [data-state]:hover{background:#f5f7fb}
+html.workspaceUI #app #inbound .poHead [data-state=alerts] :is(strong,small),html.workspaceUI #app #poList .tag.bad{color:#ba231e}
+html.workspaceUI #app #inbound .poHead [data-state=alerts].active{background:#fff5f5;box-shadow:inset 0 -2px #ba231e}
+.workspaceUI #app #poList .tag.bad{background:#ffeeeb}
+.workspaceUI #app #inbound #findPo{flex:1 1 305px;min-width:0}
+html.workspaceUI body #app #inbound .poSheet{padding:0;overflow:hidden}
+.workspaceUI #app #poList .scroll{margin:0;max-height:clamp(300px,100dvh - 420px,760px)}
+.workspaceUI #app #poList>.tools{justify-content:flex-end;padding:10px 16px}
+.workspaceUI #app #poList:not(:has(table)){padding:20px;color:var(--muted)}
+html.workspaceUI #app #inbound #poList table tr>:is(:nth-child(2),:nth-child(3),:last-child){text-align:left}
+
+.workspaceUI #app #inbound .poSearch{min-width:0}
+@media(max-width:1120px){
+ .workspaceUI #app .forecastHead{grid-template-columns:minmax(0,1fr) minmax(300px,47%);gap:12px}
+ .workspaceUI #app .workspace,.workspaceUI #app .supplyFrame{grid-template-columns:220px minmax(0,1fr)}
+}
+@media(max-width:960px){
+ .workspaceUI #app .forecastHead,.workspaceUI #app #inbound .poHead{grid-template-columns:minmax(0,1fr)}
+ .workspaceUI #app .forecastHead .quad{grid-row:1}
+}
+@media(min-width:740px) and (max-width:960px){
+ .workspaceUI #app #inbound .poHead{grid-template-columns:minmax(276px,43%) minmax(0,1fr);gap:16px}
+ .workspaceUI #app #inbound .poSearch .tools{gap:8px}
+ html.workspaceUI body #app #poList .scroll table tr>:is(th,td){padding-inline:5px}
+ .workspaceUI #app #inbound .poSearch #findPo{flex-basis:100%}
+}
+@media(max-width:850px){
+ .workspaceUI #app #supply .supplyFrame{display:grid;grid-template-columns:1fr}
+ .workspaceUI #app #supply .supplyFrame aside{position:static;max-height:none}
+ .workspaceUI #app #directory{max-height:clamp(164px,26dvh,244px)}
+}
+@media(max-width:740px){
+ .workspaceUI #app .workspace,.workspaceUI #app .supplyFrame{grid-template-columns:minmax(0,1fr)}
+ .workspaceUI #app :is(.catalog,#supply aside){position:static;max-height:340px}
+ .workspaceUI #app .loadModes{grid-template-columns:1fr}
+ .workspaceUI #app #inbound .lineEdit summary{word-break:normal}
+ .workspaceUI #app #inbound #findPo{flex-basis:100%}
+ html.workspaceUI #app .quad>div,html.workspaceUI #app #inbound .quad>button{padding:8px}
+ .workspaceUI #app .quad strong{font-size:17px}
+}
+
+/* Shared analysis centre, including archived experiments and live comparisons. */
+.workspaceUI #subbar{box-shadow:none}
+.workspaceUI #subbar:not(:empty){border-bottom:1px solid var(--rule)}
+.workspaceUI #subbar .segments{padding:6px 0;gap:6px}
+.workspaceUI #subbar .segments button{font-size:13px;font-weight:500;color:#535a66;padding:6px 12px}
+.workspaceUI #subbar .segments button.on{background:#ecf2fb;color:var(--action)}
+.workspaceUI #app #study :is(.inf,.inf details){margin-block:8px}
+.workspaceUI #app :is(#study .strip,#perf .pMetrics){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));padding:0;gap:1px;background:var(--line);border-radius:6px;overflow:hidden;margin:14px 0;border:1px solid var(--line)}
+.workspaceUI #app :is(#study .strip,#perf .pMetrics)>*{padding:14px 16px;background:white;min-width:0}
+.workspaceUI #app :is(#study .strip,#perf .pMetrics) :is(strong,b){display:block;color:var(--ink);font-size:20px;font-weight:600;letter-spacing:0;margin-top:4px}
+.workspaceUI #app #summary17 .strip small{color:var(--muted);font-size:13px}
+.workspaceUI #app #summary17 .takeaway{font-weight:550}
+.workspaceUI #app #study #advanced{margin:12px 0}
+.workspaceUI #app #study #recent{max-width:min(100%,580px)}
+.workspaceUI #app #study .kvs div{border:0;padding:0}
+.workspaceUI #app #study #out17 .inf summary{font-size:13px;color:#495261}
+.workspaceUI #app #study .sim{background:none;border:0;padding:0}
+.workspaceUI #app #study .seriesKey,.workspaceUI #app #perf .seriesKey{display:inline-block;font-weight:600;color:var(--series);margin-right:6px}
+.workspaceUI #app #study .seriesKey{min-width:1.25em}
+.workspaceUI #app #perf .pKey:before{content:none}
+.workspaceUI #app #study #stage17 .comparison td:last-child{text-align:left}
+.workspaceUI #app #study #stage17 .comparison th:last-child{text-align:left}
+.workspaceUI #app #study .comparison .scroll{margin:12px 0}
+.workspaceUI #app #perf #controls07{padding:14px;background:white;border:1px solid var(--line);border-radius:6px;margin:14px 0;gap:10px}
+.workspaceUI #app :is(#perf,#study) svg{color:#484e58;fill:#484e58;font-size:12px}
+.workspaceUI #app :is(#study,#perf) .scroll{margin-top:10px}
+.workspaceUI #app #perf .scroll>table,.workspaceUI #app #study .scroll>table{min-width:max-content}
+.workspaceUI #app #perf .pWarn{background:#f5f6f8;border:1px solid var(--line);color:#4b5360}
+.workspaceUI #app #study .dirty{outline:1px solid #b44133}
+.workspaceUI #app #study progress{accent-color:var(--action)}
+@media(max-width:1000px){
+ .workspaceUI #app :is(#study .strip,#perf .pMetrics){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspaceUI #app :is(#study .strip,#perf .pMetrics) :is(strong,b){font-size:17px}
+}
+@media(max-width:510px){
+ .workspaceUI #app :is(#study .strip,#perf .pMetrics)>*{padding:10px}
+ .workspaceUI #app :is(#study .strip,#perf .pMetrics) :is(strong,b){font-size:15px}
+ html.workspaceUI #app #buyer .indicators button{padding:12px}
+ .workspaceUI #app #study #recent{min-width:0}
+}
+
+/* Keep warning context in view without obscuring an edit or its outcome. */
+.workspaceUI #buyer #detail:not(.expanded) .skuFacts{min-height:calc(100dvh - 140px);display:flex;flex-direction:column}
+html.workspaceUI #app #buyer #detail:not(.expanded) .skuFacts #fullSku{margin-top:auto}
+.workspaceUI #buyer #detail:not(.expanded) .skuFacts p{padding-bottom:14px}
+.workspaceUI #buyer #detail .skuFacts dl{gap:14px}
+html.workspaceUI #app #buyer #skuName small{color:var(--muted)}
+html.workspaceUI body #app #buyer #detail.expanded::backdrop{background:#1721322e}
+.workspaceUI #app #summary17 .drivers{display:flex;gap:6px 22px;flex-wrap:wrap;font-size:13px;margin-bottom:12px}
+.workspaceUI #app .drivers span{white-space:nowrap}
+.workspaceUI #app #inbound #findPo{margin-top:0}
+.workspaceUI #app #inbound #poList .viewing td{background:var(--select)}
+html.workspaceUI #app #inbound .scroll button.loadLink{padding:0;border:0;font-weight:500;min-height:28px;background:none;color:var(--action)}
+html.workspaceUI #app #inbound .scroll button.loadLink[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
+.workspaceUI #app #inbound #scene{border:1px solid var(--line);border-radius:6px;background:#f9fafb}
+.workspaceUI #app #inbound #pick,.workspaceUI #app #visual .ratio{background:var(--surface);color:var(--ink);border-radius:5px}
+.workspaceUI #app #inbound #visual progress{accent-color:var(--action)}
+html.workspaceUI #app #supply input[readonly]{background:#f0f2f4;color:#555e68;cursor:default}
+html.workspaceUI #app #supply .option14.winner{border-color:#a5cebb;background:#f5fbf7}
+.workspaceUI #app .catalog .sku small{color:var(--muted);max-width:none;white-space:normal;overflow-wrap:anywhere}
+.workspaceUI #app .catalog .sku .tag{flex-shrink:0;align-self:center}
+html.workspaceUI #app #inbound .dockBreak{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+html.workspaceUI #app #inbound .dockBreak div{border:0;background:white;padding:12px;min-width:0}
+html.workspaceUI #app #inbound .dockBreak b{font-size:16px;white-space:nowrap;color:var(--ink)}
+@media(max-width:860px){
+ html.workspaceUI #app #inbound .dockBreak{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html.workspaceUI #app #inbound .dockBreak b{font-size:13px}
+}
+@media(max-width:700px){
+ html.workspaceUI #app #buyer #detail .sticky{position:sticky}
+ html.workspaceUI #app #buyer #detail #close{right:0}
+ html.workspaceUI #app #buyer #detail .sticky .tools{margin-right:36px}
+ .workspaceUI #app #inbound #findPo{font-size:12px}
+ html.workspaceUI body #app #buyer #detail{top:0;height:100dvh;max-height:100dvh}
+ .workspaceUI #app #buyer #detail .skuFacts{min-height:auto}
+}
+@media(max-width:480px){
+ .workspaceUI body #app #summary17 .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspaceUI #app .taskTabs{gap:12px}
+ html.workspaceUI #app #buyer .taskTabs button{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){html.workspaceUI *{scroll-behavior:auto!important}}
+/* Shared status palette. A schedule date does not imply receipt. */
+html.workspaceUI{--metric-purple:#7640b2;--metric-green:#08744f;--metric-blue:#235cb9;--po-red:#bc231f;--yellow-ink:#29240f}
+html.workspaceUI #app #inbound .poHead [data-state=waiting] :is(small,strong){color:var(--metric-purple)}
+html.workspaceUI #app #inbound .poHead [data-state=waiting].active{box-shadow:inset 0 -2px var(--metric-purple);background:#f6f0ff}
+html.workspaceUI #app #inbound .poHead [data-state=moving].active{box-shadow:inset 0 -2px var(--yellow);background:#fffbed}
+html.workspaceUI #app #inbound .poHead [data-state=moving] strong,
+html.workspaceUI #app #poList .tag[data-stage=moving]{background:var(--yellow);color:var(--yellow-ink);border-radius:4px;padding:2px 6px;font-weight:500}
+html.workspaceUI #app #inbound .poHead [data-state=moving] strong{font-weight:600;padding-block:0}
+html.workspaceUI #app #inbound .poHead [data-state=moving] small{color:var(--yellow-ink)}
+html.workspaceUI #app #poList .tag[data-stage=waiting]{background:#f1eaff;color:var(--metric-purple)}
+html.workspaceUI #app #poList .tag[data-stage=received]{background:#e3f6ee;color:var(--metric-green)}
+.workspaceUI #app #poList :is(.poPending,.poPlanned,.poEta){display:inline-block;padding:2px 5px;border-radius:4px;font-weight:500}
+.workspaceUI #app #poList .poPending{color:var(--po-red);background:#ffefed}
+.workspaceUI #app #poList .poPlanned{color:var(--yellow-ink);background:#fff4bb;box-shadow:inset 0 -2px var(--yellow)}
+.workspaceUI #app #poList .poEta{color:var(--metric-green);background:#e3f6ee}
+html.workspaceUI #app #study .outcomeMetrics>div:nth-child(1) strong{color:var(--metric-green)}
+html.workspaceUI #app #study .outcomeMetrics>div:nth-child(2) strong{color:var(--metric-blue)}
+html.workspaceUI #app #study .outcomeMetrics>div:nth-child(3) strong{color:var(--metric-purple)}
+html.workspaceUI #app #study .outcomeMetrics>div:nth-child(4) strong{color:#a34b14}
+html.workspaceUI #app #study .seriesKey.armKey{
+ display:inline-grid;place-items:center;vertical-align:middle;width:22px;height:22px;border-radius:4px;
+ font:600 13px/1 var(--font);background:var(--series);color:white
+}
+html.workspaceUI #app #study .armKey[data-arm=C]{color:var(--yellow-ink)}
+
