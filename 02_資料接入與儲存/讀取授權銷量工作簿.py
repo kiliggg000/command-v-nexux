@@ -1,18 +1,20 @@
-from pathlib import Path
 import hashlib
+import os
+from pathlib import Path
 import pandas as pd
 
+# The provided workbook is never committed. Set NEXUX_WORKBOOK to its local path
+# (and optionally NEXUX_WORKBOOK_MD5 to the expected checksum before reading).
 SOURCE = (
-    Path.home()
-    / "Downloads/CLC competition 2026/provided_workbook.xlsx"
+    Path(os.environ["NEXUX_WORKBOOK"])
+    if os.environ.get("NEXUX_WORKBOOK")
+    else Path("PROVIDED_WORKBOOK_NOT_CONFIGURED.xlsx")
 )
+EXPECTED_MD5 = os.environ.get("NEXUX_WORKBOOK_MD5")
 
 
 def read_a():
-    if (
-        hashlib.md5(SOURCE.read_bytes()).hexdigest()
-        != "<removed>"
-    ):
+    if EXPECTED_MD5 and hashlib.md5(SOURCE.read_bytes()).hexdigest() != EXPECTED_MD5:
         raise ValueError("版本未核验")
     with pd.ExcelFile(SOURCE) as book:
         return [

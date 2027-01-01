@@ -34,8 +34,10 @@ for _p in sorted(ROOT.iterdir()):
 from 規劃共用工具 import sha256_file  # noqa: E402
 import MOQ規則導入服務 as ingest  # noqa: E402
 
-DEFAULT_SOURCE = (ROOT.parent / "competition-materials" / "FINAL_ROUND"
-                  / "provided_workbook.xlsx")
+# The provided workbook is never committed; point NEXUX_WORKBOOK at a local copy.
+DEFAULT_SOURCE = (Path(os.environ["NEXUX_WORKBOOK"])
+                  if os.environ.get("NEXUX_WORKBOOK")
+                  else ROOT.parent / "provided_workbook.xlsx")
 DEFAULT_OUT = ROOT / "mock_history_5y"
 SEED = 20261230
 
