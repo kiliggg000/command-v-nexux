@@ -18,3 +18,5 @@ outputs/*
 !outputs/v03/
 *.png
 data/
+mock_history_5y/README.md
+mock_history_5y/summary.json

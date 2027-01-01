@@ -131,6 +131,15 @@ REGISTRY = [
     _p("lgbm_scope", G_ADV, "LightGBM training scope", "per_sku / pooled", "constant", "per_sku",
        "Whether the candidate is fitted per SKU or pooled across SKUs (recorded on the model version).",
        editable=False, source="constant", kind="text"),
+    _p("lgbm_use_brand", G_ADV, "LightGBM: brand feature", "bool", "constant", False,
+       "Adds the brand code as a feature (useful for a pooled candidate; default off keeps an existing "
+       "per-SKU candidate unchanged).", kind="bool", editable=False, source="constant"),
+    _p("lgbm_use_promo_age", G_ADV, "LightGBM: promotion-block age feature", "bool", "constant", False,
+       "Adds the length of the promotion block ending at the previous week (lagged only; the target "
+       "week's own promotion flag is never a feature).", kind="bool", editable=False, source="constant"),
+    _p("lgbm_intervals", G_ADV, "LightGBM: quantile intervals", "bool", "constant", False,
+       "Fits P10/P50/P90 quantile models; the point forecast is P50 and the evaluation reports the "
+       "empirical coverage of the P10-P90 interval.", kind="bool", editable=False, source="constant"),
     _p("scenario_sigma", G_ADV, "Scenario spread source", "text", "constant", "band",
        "Demand scenario multiplier is Normal(1, band).", editable=False, source="constant", kind="text"),
     _p("lead_fallback_days", G_ADV, "Lead-time fallback", "days", "constant", 7,
@@ -148,8 +157,10 @@ REGISTRY = [
     _p("model_gate_bias_tolerance_pct", G_ADV, "Model publish: bias tolerance", "%", "constant", 10.0,
        "A candidate model can be published only when |pooled bias| is within this many percent.",
        editable=False, source="constant"),
-    _p("model_gate_min_coverage_pct", G_ADV, "Model publish: minimum coverage", "%", "constant", 50.0,
-       "A candidate model can be published only when band coverage is at least this percent.",
+    _p("model_gate_band_slack_pct", G_ADV, "Model publish: band slack vs MA4", "%", "constant", 5.0,
+       "A candidate can be published only when the band it needs to reach the service target is no wider "
+       "than MA4's calibrated band by more than this many percent. Coverage is judged against the "
+       "calibrated band, never against the policy band b (which sets the ordering buffer).",
        editable=False, source="constant"),
     _p("max_body_mb", G_ADV, "HTTP request size limit", "MB", "constant", 64,
        "Flask MAX_CONTENT_LENGTH for the local API.", editable=False, source="constant", kind="int"),

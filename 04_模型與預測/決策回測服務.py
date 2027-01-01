@@ -166,7 +166,8 @@ def run_backtest(panel: dict, master: list[dict], settings: dict, rules: RuleBoo
             opening = {sku: stock[sku] + arrivals_by_week.get(tk, {}).get(sku, 0.0) for sku in skus}
 
         # ---- policy decision at t_k (forecast uses only sales <= t_k)
-        fc_model = forecast_mod.causal_forecast(panel, tk, model_kind, model_params)
+        fc_model = forecast_mod.causal_forecast(panel, tk, model_kind, model_params,
+                                                  brand_of={m["sku"]: m.get("brand", "") for m in master})
         settings_t = {}
         for sku in skus:
             st = dict(settings.get(sku, {}) or {})

@@ -49,13 +49,13 @@ T_OUT = len(YEARS) * WEEKS          # 260 reported weeks: 2021W01 .. 2025W52
 T_OFFSET = 51                       # t (1-based) = sim_index - 51, so 2021W01 -> t=1
 
 # --------------------------------------------------------------------------- assumptions
-# Gross margin (retail ASP -> WAC) by BU; SKU deviation +-2.5pp.
-BU_MARGIN = {"15": 0.24, "16": 0.31, "17": 0.27, "18": 0.26, "20": 0.30,
-             "21": 0.22, "26": 0.36, "27": 0.29, "10": 0.34}
+# Generic synthetic defaults chosen for the generator. None of them is taken from the sponsor's
+# data, workbook or materials: there is no per-BU margin table and no per-year cost-rate table.
+# Change the single values here (or override in a local copy) to explore another regime.
+DEFAULT_MARGIN = 0.28               # gross margin (retail ASP -> WAC) for every BU; SKU deviation +-2.5pp
 # Annual category growth (2021 -> 2025); used backwards.
 BU_GROWTH = {"15": 0.030, "16": 0.035, "17": 0.045, "18": 0.025, "20": 0.015,
              "21": 0.015, "26": 0.040, "27": 0.035, "10": 0.030}
-DEFAULT_MARGIN = 0.28
 DEFAULT_GROWTH = 0.030
 
 ASP_INDEX = {2020: 0.907, 2021: 0.925, 2022: 0.945, 2023: 0.965, 2024: 0.982, 2025: 1.0}
@@ -77,10 +77,10 @@ FREIGHT_BASE_2025 = {  # HKD per 20ft container, 2025 level
     "United Arab Emirates": 16000, "Israel": 16000, "Morocco": 16000, "Niger": 17000, "Multiple": 16000,
 }
 DEFAULT_FREIGHT = 16000
-HANDLING_PER_PALLET = {2021: 130.0, 2022: 140.0, 2023: 150.0, 2024: 160.0, 2025: 165.0}
-HOLDING_ANNUAL_PCT = {2021: 0.16, 2022: 0.18, 2023: 0.20, 2024: 0.19, 2025: 0.18}
-ORDER_COST = {2021: 420.0, 2022: 450.0, 2023: 480.0, 2024: 500.0, 2025: 520.0}
-WASTE_PCT = {2021: 0.012, 2022: 0.014, 2023: 0.016, 2024: 0.015, 2025: 0.015}
+HANDLING_PER_PALLET = 150.0        # HKD per pallet
+HOLDING_ANNUAL_PCT = 0.18          # annual holding cost as a share of WAC
+ORDER_COST = 500.0                 # HKD per purchase order
+WASTE_PCT = 0.015                  # waste as a share of received WAC
 GOODWILL_PCT = 0.25
 TIER_MULT = {"critical": 3.0, "normal": 1.0, "low": 0.5}
 DEFAULT_PALLET_CASES = 100.0
@@ -434,8 +434,7 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
             if i is not None:
                 wac_rule[i] = val
 
-    margin_bu = np.array([BU_MARGIN.get(b, DEFAULT_MARGIN) for b in bu])
-    margin = np.clip(margin_bu + rng.normal(0, 0.025, n), 0.10, 0.45)
+    margin = np.clip(DEFAULT_MARGIN + rng.normal(0, 0.025, n), 0.10, 0.45)
     wac2025 = np.round(asp_ref * (1.0 - margin), 2)
     wac2025 = np.where(np.isnan(wac_rule), wac2025, wac_rule)
     margin = np.where(np.isnan(wac_rule), margin, 1.0 - wac2025 / np.maximum(asp_ref, 1e-9))
@@ -599,9 +598,9 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
 
     po["freight_hkd"] = [freight_rate(c, int(y)) * int(k) for c, y, k in
                          zip(po["coo"], po["arrival_year"], po["containers"])]
-    po["handling_hkd"] = [HANDLING_PER_PALLET.get(int(y), 160.0) * int(p) for y, p in
+    po["handling_hkd"] = [HANDLING_PER_PALLET * int(p) for y, p in
                           zip(po["arrival_year"], po["pallets"])]
-    po["order_cost_hkd"] = [ORDER_COST.get(int(y), 500.0) for y in po["arrival_year"]]
+    po["order_cost_hkd"] = [ORDER_COST for _y in po["arrival_year"]]
     po["po_arrival_year"] = po["arrival_year"]
 
     odf = odf.merge(po[["cases", "freight_hkd", "handling_hkd", "order_cost_hkd", "po_arrival_year"]]
@@ -615,7 +614,7 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
     rec = odf[(odf["arrival_year"] >= 2021) & (odf["arrival_year"] <= 2025)].copy()
     rec["wac_arr"] = wac2025[rec["sku_idx"]] * rec["arrival_year"].map(COST_INDEX).astype(float)
     rec["purchase_cost"] = rec["units"] * rec["wac_arr"]
-    rec["waste_cost"] = rec["purchase_cost"] * rec["arrival_year"].map(WASTE_PCT).astype(float)
+    rec["waste_cost"] = rec["purchase_cost"] * float(WASTE_PCT)
     p1 = rec.groupby(["sku_idx", "arrival_year"]).agg(
         received_units=("units", "sum"), purchase_cost=("purchase_cost", "sum"),
         waste_cost=("waste_cost", "sum")).reset_index().rename(columns={"arrival_year": "year"})
@@ -636,7 +635,7 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
         lost_y = lost_led[:, sl].sum(axis=1)
         sowk_y = (lost_led[:, sl] > 0).sum(axis=1)
         wac_yr = wac_by_year[yr]
-        hold_y = close_led[:, sl].sum(axis=1) * wac_yr * HOLDING_ANNUAL_PCT[yr] / 52.0
+        hold_y = close_led[:, sl].sum(axis=1) * wac_yr * HOLDING_ANNUAL_PCT / 52.0
         margin_yr = np.maximum(0.0, asp_year[:, yi] - wac_yr)
         short_y = lost_led[:, sl].sum(axis=1) * margin_yr * (1.0 + GOODWILL_PCT) * TIER_MULT["normal"]
         dfy = pd.DataFrame({
@@ -741,14 +740,14 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
     # 5) cost_rates.csv + freight_rates.csv
     cr = pd.DataFrame({
         "year": YEARS, "container_type": "20ft", "currency": "HKD",
-        "handling_per_pallet_hkd": [HANDLING_PER_PALLET[y] for y in YEARS],
-        "holding_cost_annual_pct": [HOLDING_ANNUAL_PCT[y] for y in YEARS],
+        "handling_per_pallet_hkd": [HANDLING_PER_PALLET for _y in YEARS],
+        "holding_cost_annual_pct": [HOLDING_ANNUAL_PCT for _y in YEARS],
         "shortage_goodwill_pct": GOODWILL_PCT,
         "stockout_tier_critical_mult": TIER_MULT["critical"],
         "stockout_tier_normal_mult": TIER_MULT["normal"],
         "stockout_tier_low_mult": TIER_MULT["low"],
-        "order_cost_per_order_hkd": [ORDER_COST[y] for y in YEARS],
-        "waste_pct_of_wac": [WASTE_PCT[y] for y in YEARS],
+        "order_cost_per_order_hkd": [ORDER_COST for _y in YEARS],
+        "waste_pct_of_wac": [WASTE_PCT for _y in YEARS],
     })
     cr.to_csv(out / "cost_rates.csv", index=False, encoding="utf-8")
     coos = sorted(set(coo))
@@ -797,7 +796,7 @@ def generate(source: str, out_dir: str, limit: int | None = None, seed: int = SE
         "source_2025": source_2025,
         "totals_by_year": ys.to_dict(orient="records"),
         "assumptions": {
-            "bu_margin": BU_MARGIN, "bu_growth": BU_GROWTH,
+            "margin": DEFAULT_MARGIN, "bu_growth": BU_GROWTH,
             "asp_index": ASP_INDEX, "pog_index": POG_INDEX, "cost_index": COST_INDEX,
             "freight_year_factor": FREIGHT_YEAR_FACTOR,
             "handling_per_pallet": HANDLING_PER_PALLET, "holding_annual_pct": HOLDING_ANNUAL_PCT,
@@ -992,11 +991,11 @@ def write_readme(out: Path, s: dict) -> None:
     a("  incumbent is not container-aware, so container rounding waste is part of its cost.")
     a("- 2020 is warm-up: its orders are included (`is_warmup=1`) so the 2021 opening stock reconciles.")
     a("")
-    a("**Costing:**")
-    a("- WAC 2025 = 2025 ASP × (1 − BU gross margin, 22%–36%, SKU ±2.5pp); explicit `wac` rules override.")
+    a("**Costing** (all rates are generic synthetic defaults, not sponsor figures):")
+    a("- WAC 2025 = 2025 ASP × (1 − 28% gross margin, SKU ±2.5pp); explicit `wac` rules override.")
     a("  Earlier years: WAC × cost index (0.865 / 0.905 / 0.945 / 0.975).")
-    a("- Rates per year: holding 16–20% of WAC/yr, handling HKD 130–165/pallet, order cost HKD 420–520,")
-    a("  waste 1.2–1.6% of received WAC, shortage goodwill +25%, tier multipliers 3× / 1× / 0.5×.")
+    a("- Flat rates for every year: holding 18% of WAC/yr, handling HKD 150/pallet, order cost HKD 500,")
+    a("  waste 1.5% of received WAC, shortage goodwill +25%, tier multipliers 3× / 1× / 0.5×.")
     a("- Freight per 20ft container: base by COO (China/SE Asia ~6,500; Japan/Korea 9,000; Australia/NZ")
     a("  11,500; Europe/UK 21,000; N. America 23,000; default 16,000) × year factor (1.30 / 1.55 / 1.20 /")
     a("  1.05 / 1.00 for 2021–25 — the 2021–22 freight spike).")

@@ -778,7 +778,13 @@ def test_f5_4_lightgbm_features_no_target_promo_and_model_lifecycle(tmp_path):
                  "created_at": "2026-01-01T00:00:00+00:00",
                  "params": json.dumps({"scope": "per_sku"}),
                  "metrics": json.dumps({"pooled": {"n": 100, "wape": 10.0, "bias": 1.0, "coverage": 80.0},
-                                        "baselines": {"ma4": {"wape": 20.0}, "pns": {"wape": 25.0}}}),
+                                        "horizon": {"8": {"n": 20, "wape": 8.0, "bias": 0.5}},
+                                        "baselines": {"ma4": {"wape": 20.0}, "pns": {"wape": 25.0},
+                                                      "ma4_horizon": {"8": {"n": 20, "wape": 9.0, "bias": 0.1}}},
+                                        "calibration": {"suggested_band": 0.50, "target": 0.95,
+                                                        "status": "estimated", "n": 100},
+                                        "baseline_calibration": {"suggested_band": 0.55, "target": 0.95,
+                                                                 "status": "estimated", "n": 100}}),
                  "note": "synthetic metrics for the gate test"})
     svc.store.write("model_versions", rows)
     assert svc.model_gates("M9")["ok"] is True

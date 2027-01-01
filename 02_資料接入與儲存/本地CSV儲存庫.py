@@ -11,9 +11,15 @@ import json
 import os
 import re
 import shutil
+import sys
 from datetime import datetime, timezone
 
 from 規劃共用工具 import atomic_write_bytes, now_iso, sha256_bytes, sha256_file, read_json, write_json
+
+# Evaluation results are stored as one JSON cell and grow with every new reporting cut
+# (horizon, deciles, regimes, calibration); the csv module's default 128 KiB field limit
+# would otherwise make the evaluations table unreadable. Raise it once for the whole process.
+csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 
 TABLES = {

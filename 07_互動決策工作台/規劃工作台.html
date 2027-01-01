@@ -524,6 +524,9 @@ details.legendbox dd{margin:0 0 4px 0}
       </div>
       <div id="eval-scope" class="muted" style="margin-top:6px"></div>
       <div id="eval-models" style="margin-top:10px"></div>
+      <h3>Horizon-aggregated WAPE and per-SKU distribution <span class="q" data-tipkey="horizon"></span></h3>
+      <p class="muted">Weekly errors cancel over the order horizon: the block sum is the quantity a planner actually orders.</p>
+      <div id="eval-cuts" style="margin-top:8px"></div>
       <h3>WAPE by fold and model</h3>
       <div id="eval-chart"></div>
       <div class="legend" id="eval-legend"></div>
@@ -533,7 +536,7 @@ details.legendbox dd{margin:0 0 4px 0}
       <h3>Grouping and top-error contributors</h3>
       <div class="row">
         <label class="field"><span class="lbl">Group by <span class="q" data-tipkey="grouping"></span></span>
-          <select id="grp-select" onchange="renderGrouping()"><option value="sku">SKU (top error contributors)</option><option value="brand">Brand</option><option value="week">Week</option></select></label>
+          <select id="grp-select" onchange="renderGrouping()"><option value="sku">SKU (top error contributors)</option><option value="brand">Brand</option><option value="week">Week</option><option value="regime">Promotion / normal weeks</option><option value="decile">Volume decile</option></select></label>
         <label class="field"><span class="lbl">Model <span class="q" data-tipkey="grouping_model"></span></span>
           <select id="grp-model" onchange="renderGrouping()"><option value="ma4">MA4</option><option value="pns">PnS</option><option value="lightgbm">LightGBM</option></select></label>
       </div>
@@ -886,14 +889,17 @@ const TIPS = {
   "wape":"Weighted absolute percentage error: Σ|forecast − actual| ÷ Σ actual × 100%. Lower is better; 0% would be perfect. Dominated by high-volume SKUs.",
   "bias":"Σ(forecast − actual) ÷ Σ actual × 100%.\nPositive = forecast too high (over-forecast); negative = too low (under-forecast).",
   "mae":"Mean absolute error in units per SKU-week.",
-  "coverage":"Share of held-out weeks where actual sales were within ±b of the forecast.",
+  "coverage":"Share of held-out weeks where actual sales were within ±b of the forecast (b = policy band). Descriptive only: the publish gate uses the calibrated band b*, because b is an ordering buffer, not an accuracy tolerance.",
+  "horizon":"WAPE of forecast sums over non-overlapping H-week blocks per SKU. The planner orders the sum over the horizon (L+R+S weeks), so H=8 is the error that matches the order; weekly errors cancel over the horizon.",
+  "sku_dist":"Per-SKU WAPE over the held-out rows: median and the share of SKUs at or below 20% / 30%. Pooled WAPE is dominated by large SKUs; this shows the typical SKU.",
+  "like_for_like":"PnS scored only on the SKU-weeks MA4 can also forecast (same rows). The pooled PnS row includes rows MA4 cannot score (new SKUs with no 4-week history).",
   "fold":"A fold is one test window: the model only sees sales up to the 'train to' week T and is scored on the validation weeks after it.\nWith the default split: T = 26, 30, 34, 38, 42, 46, scored on T+1..T+4, so no future data leaks into a forecast.",
   "train_to":"Last week the model is allowed to see in this fold.",
   "val_weeks":"The held-out weeks the forecast is scored on.",
-  "calibration":"Suggests b from the residuals of the active model: the quantile of |actual ÷ forecast − 1| at the service target (default 95%). It is a target label, not a confidence interval. Needs the minimum number of samples.",
+  "calibration":"Calibrated band b*: the quantile of |actual ÷ forecast − 1| over the active model's walk-forward residuals at the service target (default 95%). It is the tolerance needed to cover that share of actuals — a target label, not a confidence interval, and not the policy band b (which sets the safety buffer). Needs the minimum number of samples.",
   "split":"Walk-forward split. Folds start at the first decision week and step forward; each fold trains up to week T and is scored on the next 'validation weeks' weeks. The tail holdout scores weeks 51–52 as a separate fold.",
   "split_first":"Training end week T of the first fold.",
-  "grouping":"SKU = top error contributors (largest absolute error first, up to 20). Brand / Week group the same held-out pairs.",
+  "grouping":"SKU = top error contributors (largest absolute error first, up to 20). Brand / Week / Promotion-normal / Volume decile group the same held-out pairs.",
   "grouping_model":"Which model's held-out pairs are grouped. The candidate (LightGBM) is only available when installed.",
   "db_model":"Model version used to forecast inside the backtest. The active model is used when you pick the active version.",
   "db_policy":"Policy version used for the stocking decisions inside the backtest (band, cost rates, container type, group top-up).",
@@ -1845,23 +1851,36 @@ function renderEval(r){
   const hasRows = (models.ma4 && models.ma4.pooled && models.ma4.pooled.n) || (models.pns && models.pns.pooled && models.pns.pooled.n);
   if(!hasRows){
     $('eval-models').innerHTML='<p class="muted">Not enough history for a walk-forward test on this dataset with this split. Each fold needs at least 4 weeks of history before the first decision week and at least one validation week. Try another dataset, a smaller first decision week, or leave the SKU filter blank.</p>';
-    $('eval-chart').innerHTML=''; $('eval-legend').innerHTML=''; $('eval-band').textContent=''; $('eval-band-save').innerHTML=''; $('eval-folds').innerHTML=''; $('eval-grouping').innerHTML=''; return;
+    $('eval-chart').innerHTML=''; $('eval-legend').innerHTML=''; $('eval-band').textContent=''; $('eval-band-save').innerHTML=''; $('eval-folds').innerHTML=''; $('eval-grouping').innerHTML=''; $('eval-cuts').innerHTML=''; return;
   }
+  const fmtPct=(v)=>v==null?'—':Number(v).toFixed(2)+'%';
+  const hW=(m,k)=>(m&&m.horizon&&m.horizon[k]&&m.horizon[k].wape!=null)?fmtPct(m.horizon[k].wape):'—';
   let rows='';
   for(const key of ['ma4','pns','lightgbm']){
     const m=models[key];
-    if(!m){ rows+=`<tr><td>${names[key]}</td><td colspan="5" class="muted">Candidate unavailable (lightgbm not installed or not enough data); it is never silently substituted</td></tr>`; continue; }
-    const p=m.pooled; rows+=`<tr><td>${names[key]}</td><td>${p.n}</td><td>${p.wape==null?'not computable':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'not computable':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;
+    if(!m){ rows+=`<tr><td>${names[key]}</td><td colspan="6" class="muted">Candidate unavailable (lightgbm not installed or not enough data); it is never silently substituted</td></tr>`; continue; }
+    const p=m.pooled; rows+=`<tr><td>${names[key]}</td><td>${p.n}</td><td>${p.wape==null?'not computable':p.wape.toFixed(2)+'%'}</td><td>${p.bias==null?'not computable':p.bias.toFixed(2)+'%'}</td><td>${p.mae==null?'—':p.mae.toFixed(1)}</td><td>${hW(m,'8')}</td><td>${p.coverage==null?'—':p.coverage.toFixed(1)+'%'}</td></tr>`;
+    if(key==='pns' && m.like_for_like){
+      const l=m.like_for_like;
+      rows+=`<tr><td class="muted">PnS on the MA4 rows (like-for-like) <span class="q" data-tipkey="like_for_like"></span></td><td>${l.n}</td><td>${fmtPct(l.wape)}</td><td>${fmtPct(l.bias)}</td><td>${l.mae==null?'—':l.mae.toFixed(1)}</td><td>${hW(l,'8')}</td><td>${l.coverage==null?'—':l.coverage.toFixed(1)+'%'}</td></tr>`;
+    }
   }
-  $('eval-models').innerHTML=`<table><thead><tr><th>Model <span class="q" data-tipkey="model"></span></th><th>N <span class="q" data-tipkey="n_pairs"></span></th><th>WAPE <span class="q" data-tipkey="wape"></span></th><th>Bias <span class="q" data-tipkey="bias"></span></th><th>MAE <span class="q" data-tipkey="mae"></span></th><th>Band coverage @b=${r.band} <span class="q" data-tipkey="coverage"></span></th></tr></thead><tbody>${rows}</tbody></table>
+  $('eval-models').innerHTML=`<table><thead><tr><th>Model <span class="q" data-tipkey="model"></span></th><th>N <span class="q" data-tipkey="n_pairs"></span></th><th>WAPE <span class="q" data-tipkey="wape"></span></th><th>Bias <span class="q" data-tipkey="bias"></span></th><th>MAE <span class="q" data-tipkey="mae"></span></th><th>WAPE @8 weeks <span class="q" data-tipkey="horizon"></span></th><th>Band coverage @b=${r.band} <span class="q" data-tipkey="coverage"></span></th></tr></thead><tbody>${rows}</tbody></table>
     <div class="muted">Fold split: ${(r.walk_forward.folds||[]).map(f=>'T='+f.train_end+'→'+(f.validation||[]).join('-')).join(', ')||'—'}</div>`;
   drawEvalChart(r);
+  let cutRows='';
+  for(const key of ['ma4','pns','lightgbm']){
+    const m=models[key]; if(!m||!m.horizon) continue;
+    const d=m.sku_distribution||{};
+    cutRows+=`<tr><td>${names[key]}</td><td>${hW(m,'1')}</td><td>${hW(m,'4')}</td><td>${hW(m,'8')}</td><td>${hW(m,'12')}</td><td>${d.median_wape==null?'—':Number(d.median_wape).toFixed(1)+'%'}</td><td>${d.share_le_20==null?'—':Number(d.share_le_20).toFixed(1)+'%'}</td><td>${d.share_le_30==null?'—':Number(d.share_le_30).toFixed(1)+'%'}</td><td>${d.skus==null?'—':d.skus}</td></tr>`;
+  }
+  $('eval-cuts').innerHTML = cutRows ? `<table><thead><tr><th>Model</th><th>H=1 week</th><th>H=4 weeks</th><th>H=8 weeks</th><th>H=12 weeks</th><th>Per-SKU median WAPE <span class="q" data-tipkey="sku_dist"></span></th><th>SKUs ≤ 20%</th><th>SKUs ≤ 30%</th><th>SKUs scored</th></tr></thead><tbody>${cutRows}</tbody></table>` : '';
   const c=r.calibration||{};
+  const tgt = c.target!=null ? Number(c.target) : (r.policy&&r.policy.params?r.policy.params.service_target:0.95);
   $('eval-band').innerHTML = c.status==='estimated'
-    ? `Calibrated on walk-forward residuals of <b>${esc(c.model||'ma4')}</b> (N=${c.n}): a target of ${(r.policy&&r.policy.params?r.policy.params.service_target:0.95)} needs b ≈ <b>${c.suggested_band}</b>; actual coverage at the current b=${r.band} is ${c.coverage_at_current}%. This is a target label, not a confidence interval.`
+    ? `Calibrated on the walk-forward residuals of <b>${esc(c.model||'ma4')}</b> (N=${c.n}): covering ${tgt} of actuals needs a tolerance band b* ≈ <b>${c.suggested_band}</b>; at the policy band b=${r.band} the actual coverage is ${c.coverage_at_current}%.<br><span class="muted">b* is an accuracy tolerance (coverage reporting and the model publish gate). It is not the policy band b, which is the ordering buffer that sets safety weeks — a wider b* is never a reason to change b.</span>`
     : `Not enough samples (N=${c.n}): the band stays a planner setting; no calibration advice is given.`;
-  $('eval-band-save').innerHTML = (c.status==='estimated' && c.suggested_band!=null)
-    ? `<button class="btn secondary sm" onclick="saveBandCandidate(${Number(c.suggested_band)})">Save as candidate policy (band b=${c.suggested_band})</button>` : '';
+  $('eval-band-save').innerHTML = '';
   // grouping
   $('grp-model').value = 'ma4';
   renderGrouping();
@@ -1879,26 +1898,17 @@ function renderGrouping(){
   const key=$('grp-model').value; const m=models[key];
   const grp=$('grp-select').value;
   if(!m){ $('eval-grouping').innerHTML='<p class="muted">Model '+esc(key)+' is not available for this dataset.</p>'; return; }
-  let list = grp==='sku' ? (m.top_errors||[]) : grp==='brand' ? (m.by_brand||[]) : (m.by_week||[]);
+  let list = grp==='sku' ? (m.top_errors||[]) : grp==='brand' ? (m.by_brand||[]) : grp==='regime' ? (m.by_regime||[]) : grp==='decile' ? (m.by_volume_decile||[]) : (m.by_week||[]);
   if(!list.length){ $('eval-grouping').innerHTML='<p class="muted">No held-out pairs for this grouping.</p>'; return; }
   if(grp==='week') list = list.slice().sort((a,b)=>Number(a.key)-Number(b.key));
-  const label = grp==='sku'?'Top error contributors (SKU, largest absolute error first)':grp==='brand'?'By brand':'By week';
+  const label = grp==='sku'?'Top error contributors (SKU, largest absolute error first)':grp==='brand'?'By brand':grp==='regime'?'By week type (Normal / Promotion)':grp==='decile'?'By volume decile (D1 = highest total actual units)':'By week';
+  const head = grp==='week'?'Week':grp==='brand'?'Brand':grp==='regime'?'Week type':grp==='decile'?'Decile':'SKU';
   $('eval-grouping').innerHTML = `<div class="muted" style="margin-bottom:4px">${label} · model ${esc(key)}</div>
-    <div class="table-wrap short"><table><thead><tr><th>${grp==='week'?'Week':grp==='brand'?'Brand':'SKU'}</th><th>N <span class="q" data-tipkey="n_pairs"></span></th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Abs error (units)</th></tr></thead><tbody>`+
+    <div class="table-wrap short"><table><thead><tr><th>${head}</th><th>N <span class="q" data-tipkey="n_pairs"></span></th><th>WAPE</th><th>Bias</th><th>MAE</th><th>Abs error (units)</th></tr></thead><tbody>`+
     list.map(x=>`<tr><td><b>${esc(x.key)}</b></td><td>${x.n}</td><td>${x.wape==null?'—':x.wape.toFixed(2)+'%'}</td><td>${x.bias==null?'—':x.bias.toFixed(2)+'%'}</td><td>${x.mae==null?'—':x.mae.toFixed(1)}</td><td>${num(x.abs_err,1)}</td></tr>`).join('')+
     '</tbody></table></div>';
   initTips();
 }
-async function saveBandCandidate(band){
-  try{
-    clearMsg();
-    const name = 'Band calibrated b='+band;
-    const r = await api('/api/evaluations/policies',{method:'POST',body:JSON.stringify({params:{band:band, name:name}, actor:'planner', note:'band calibration suggestion from the forecast evaluation'})});
-    showOk('Saved candidate policy '+r.version+' with band '+band+' (not published; the plan is unchanged).');
-    await loadPolicies(); await loadParamForm();
-  }catch(e){showErr(e);}
-}
-
 /* ---------------- decision backtest ---------------- */
 function decisionFolds(){
   const first=Number($('db-first').value), last=Number($('db-last').value), step=Math.max(1, Number($('db-step').value||4));

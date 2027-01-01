@@ -775,7 +775,8 @@ class PlanningService:
         master = master if master is not None else self._effective_master()
         model = self.active_model()
         pol = self.active_policy()
-        forecasts = forecast_mod.planning_forecast(self._panel(), model["kind"], model.get("params") or {})
+        forecasts = forecast_mod.planning_forecast(self._panel(), model["kind"], model.get("params") or {},
+                                                  brand_of=self._brand_of())
         return replenish.recommend_review_cycles(master, forecasts, pol["params"])
 
     def review_cycles(self) -> dict:
@@ -792,7 +793,8 @@ class PlanningService:
         model = self.active_model()
         pol = self.active_policy()
         panel = self._panel()
-        forecasts = forecast_mod.planning_forecast(panel, model["kind"], model.get("params") or {})
+        forecasts = forecast_mod.planning_forecast(panel, model["kind"], model.get("params") or {},
+                                                  brand_of=self._brand_of())
         overrides = self._overrides()
         rules = self._rules()
         events = self.store.read("inventory_events")
@@ -1483,20 +1485,23 @@ class PlanningService:
         pol = self.active_policy()
         model = self.active_model()
         band = float(pol["params"].get("band", 0.2))
-        cache_key = ("wf", wm, band, ds, sku_name.lower(), json.dumps(split or {}, sort_keys=True),
-                     model["version"], model["kind"])
+        target = float(pol["params"].get("service_target", 0.95))
+        min_samples = int(pol["params"].get("min_calibration_samples", 30))
+        cache_key = ("wf", wm, band, target, min_samples, ds, sku_name.lower(),
+                     json.dumps(split or {}, sort_keys=True), model["version"], model["kind"])
         if cache_key not in self._eval_cache:
             brand_of = self._brand_of()
             wf = forecast_mod.walk_forward(panel, band=band, folds=split, model_params=model["params"],
-                                           brand_of=brand_of)
+                                           brand_of=brand_of, target=target, min_samples=min_samples)
             if not wf.get("folds"):
                 raise ContractError("EVALUATION_INVALID",
                                     "no valid walk-forward folds for this split (need at least one validation "
                                     "window inside weeks 1..52)", "split")
-            cal = forecast_mod.calibrate_band(panel, band=band,
-                                              target=float(pol["params"].get("service_target", 0.95)),
-                                              min_samples=int(pol["params"].get("min_calibration_samples", 30)),
-                                              model=model["kind"], folds=split, model_params=model["params"])
+            kind = model["kind"]
+            if kind in wf["models"]:
+                cal = dict(wf["models"][kind]["calibration"], model=kind)
+            else:  # candidate unavailable: the calibration falls back to MA4 residuals, reported as such
+                cal = dict(wf["models"]["ma4"]["calibration"], model="ma4")
             self._eval_cache[cache_key] = {"walk_forward": wf, "calibration": cal, "band": band}
         result = dict(self._eval_cache[cache_key])
         result["models"] = self.list_models()
@@ -1640,21 +1645,32 @@ class PlanningService:
         panel = self._panel_for(dataset, "")
         pol = self.active_policy()
         band = float(pol["params"].get("band", 0.2))
+        target = float(pol["params"].get("service_target", 0.95))
+        min_samples = int(pol["params"].get("min_calibration_samples", 30))
         if isinstance(folds, list) and folds and not isinstance(folds[0], (list, tuple)):
             # a plain list of training-end weeks (as sent by the workbench): score the next validation window
             v = int(forecast_mod.VALIDATION_WEEKS)
             folds = [[int(t), int(t) + 1, int(t) + v] for t in folds]
         wf = forecast_mod.walk_forward(panel, band=band, include_candidate=True, folds=folds,
-                                       model_params=params, brand_of=self._brand_of())
+                                       model_params=params, brand_of=self._brand_of(),
+                                       target=target, min_samples=min_samples)
         cand = wf["models"].get(kind) or {}
+        ma4 = wf["models"].get("ma4") or {}
+        pns = wf["models"].get("pns") or {}
         metrics = {
             "evaluated_at": now_iso(), "evaluated_by": actor or "", "dataset": dataset or "all",
             "watermark": self.store.watermark(), "band": band, "kind": kind,
             "pooled": cand.get("pooled"), "folds": cand.get("folds"),
             "top_errors": cand.get("top_errors"),
-            "baselines": {"ma4": (wf["models"].get("ma4") or {}).get("pooled"),
-                          "pns": (wf["models"].get("pns") or {}).get("pooled")},
+            "horizon": cand.get("horizon"), "sku_distribution": cand.get("sku_distribution"),
+            "by_regime": cand.get("by_regime"), "by_volume_decile": cand.get("by_volume_decile"),
+            "calibration": cand.get("calibration"), "baseline_calibration": ma4.get("calibration"),
+            "baselines": {"ma4": ma4.get("pooled"), "pns": pns.get("pooled"),
+                          "pns_like_for_like": pns.get("like_for_like"),
+                          "ma4_horizon": ma4.get("horizon"), "pns_horizon": pns.get("horizon")},
         }
+        if cand.get("intervals"):
+            metrics["intervals"] = cand["intervals"]
         rows = self.store.read("model_versions")
         for r in rows:
             if r["version"] == version:
@@ -1671,7 +1687,9 @@ class PlanningService:
         ma4 = (metrics.get("baselines") or {}).get("ma4") or {}
         pns = (metrics.get("baselines") or {}).get("pns") or {}
         bias_tol = float(CONSTANT.get("model_gate_bias_tolerance_pct", 10.0))
-        min_cov = float(CONSTANT.get("model_gate_min_coverage_pct", 50.0))
+        slack = float(CONSTANT.get("model_gate_band_slack_pct", 5.0))
+        cand_cal = metrics.get("calibration") or {}
+        base_cal = metrics.get("baseline_calibration") or {}
 
         def _ok(cond):
             return bool(cond)
@@ -1691,10 +1709,26 @@ class PlanningService:
         gates.append({"id": "bias_within_tolerance", "label": f"|Bias| <= {bias_tol:g}%",
                       "ok": _ok(evaluated and bias is not None and abs(bias) <= bias_tol),
                       "detail": f"bias {bias}"})
-        cov = cand.get("coverage")
-        gates.append({"id": "coverage_ok", "label": f"Band coverage >= {min_cov:g}%",
-                      "ok": _ok(evaluated and cov is not None and cov >= min_cov),
-                      "detail": f"coverage {cov}"})
+        # The weekly pooled WAPE is not the quantity the planner orders: the order covers L+R+S weeks,
+        # so a candidate must also not be worse than MA4 on the 8-week block-aggregated WAPE.
+        cand_h = ((metrics.get("horizon") or {}).get("8") or {}).get("wape")
+        base_h = (((metrics.get("baselines") or {}).get("ma4_horizon") or {}).get("8") or {}).get("wape")
+        gates.append({"id": "horizon_wape_below_ma4", "label": "8-week horizon WAPE <= MA4",
+                      "ok": _ok(evaluated and cand_h is not None and base_h is not None and cand_h <= base_h),
+                      "detail": f"candidate {cand_h} vs MA4 {base_h} (WAPE of 8-week forecast sums)"})
+        # Coverage is judged against a calibrated band, never against the policy band b: b is the
+        # ordering buffer (safety weeks), not an accuracy tolerance. The candidate must reach the
+        # service target with a band no wider than MA4's calibrated band (+ slack).
+        b_cand, b_base = cand_cal.get("suggested_band"), base_cal.get("suggested_band")
+        target = cand_cal.get("target") or base_cal.get("target")
+        target_txt = f"{float(target):.0%}" if target else "service"
+        gates.append({
+            "id": "coverage_ok",
+            "label": f"Calibrated band for the {target_txt} target no wider than MA4's (+{slack:g}%)",
+            "ok": _ok(evaluated and b_cand is not None and b_base is not None
+                      and b_cand <= b_base * (1.0 + slack / 100.0) + 1e-9),
+            "detail": (f"candidate b*={b_cand} vs MA4 b*={b_base}; coverage at the policy band "
+                       f"b={metrics.get('band')} is {cand.get('coverage')}% (descriptive only)")})
         return {"version": version, "gates": gates, "ok": all(g["ok"] for g in gates)}
 
     def _activate_model(self, version: str) -> dict:
