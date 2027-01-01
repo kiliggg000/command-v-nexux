@@ -1687,7 +1687,7 @@ class PlanningService:
         ma4 = (metrics.get("baselines") or {}).get("ma4") or {}
         pns = (metrics.get("baselines") or {}).get("pns") or {}
         bias_tol = float(CONSTANT.get("model_gate_bias_tolerance_pct", 10.0))
-        slack = float(CONSTANT.get("model_gate_band_slack_pct", 5.0))
+        slack = float(CONSTANT.get("model_gate_tolerance_slack_pct", 5.0))
         cand_cal = metrics.get("calibration") or {}
         base_cal = metrics.get("baseline_calibration") or {}
 
@@ -1716,18 +1716,20 @@ class PlanningService:
         gates.append({"id": "horizon_wape_below_ma4", "label": "8-week horizon WAPE <= MA4",
                       "ok": _ok(evaluated and cand_h is not None and base_h is not None and cand_h <= base_h),
                       "detail": f"candidate {cand_h} vs MA4 {base_h} (WAPE of 8-week forecast sums)"})
-        # Coverage is judged against a calibrated band, never against the policy band b: b is the
-        # ordering buffer (safety weeks), not an accuracy tolerance. The candidate must reach the
-        # service target with a band no wider than MA4's calibrated band (+ slack).
-        b_cand, b_base = cand_cal.get("suggested_band"), base_cal.get("suggested_band")
+        # Coverage is judged against the coverage tolerance (the accuracy tolerance that reaches the
+        # service target), never against the policy band b: b is the ordering buffer (safety weeks),
+        # not an accuracy measure. The candidate's tolerance must be no wider than MA4's (+ slack).
+        # Stored metrics written before the rename carry the old key "suggested_band".
+        tol_cand = cand_cal.get("coverage_tolerance", cand_cal.get("suggested_band"))
+        tol_base = base_cal.get("coverage_tolerance", base_cal.get("suggested_band"))
         target = cand_cal.get("target") or base_cal.get("target")
         target_txt = f"{float(target):.0%}" if target else "service"
         gates.append({
             "id": "coverage_ok",
-            "label": f"Calibrated band for the {target_txt} target no wider than MA4's (+{slack:g}%)",
-            "ok": _ok(evaluated and b_cand is not None and b_base is not None
-                      and b_cand <= b_base * (1.0 + slack / 100.0) + 1e-9),
-            "detail": (f"candidate b*={b_cand} vs MA4 b*={b_base}; coverage at the policy band "
+            "label": f"Coverage tolerance for the {target_txt} target no wider than MA4's (+{slack:g}%)",
+            "ok": _ok(evaluated and tol_cand is not None and tol_base is not None
+                      and tol_cand <= tol_base * (1.0 + slack / 100.0) + 1e-9),
+            "detail": (f"candidate tolerance={tol_cand} vs MA4 tolerance={tol_base}; coverage at the policy band "
                        f"b={metrics.get('band')} is {cand.get('coverage')}% (descriptive only)")})
         return {"version": version, "gates": gates, "ok": all(g["ok"] for g in gates)}
 

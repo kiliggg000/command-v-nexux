@@ -4,8 +4,8 @@ Written before the code change. Covers:
   - horizon-aggregated WAPE (non-overlapping blocks per SKU) next to the pooled weekly number
   - per-SKU distribution, promotion/normal split, volume deciles
   - like-for-like PnS row (same SKU-weeks as MA4) and the PnS-only rows
-  - per-model calibrated band inside walk_forward
-  - model publish gate judged at the calibrated band, not at the policy band
+  - per-model coverage tolerance inside walk_forward
+  - model publish gate judged at the coverage tolerance, not at the policy band
   - pooled candidate params: brand feature, promo-block age feature, quantile intervals
   - the kept 5-year generator carries no per-BU margin / cost-rate tables
 """
@@ -146,8 +146,8 @@ def test_walk_forward_reports_calibration_per_model_at_the_service_target():
     res = forecast.walk_forward(panel, band=0.2, target=0.8)
     cal = res["models"]["ma4"]["calibration"]
     assert cal["status"] == "estimated" and cal["target"] == 0.8 and cal["n"] == 48
-    direct = forecast.calibrate_band(panel, band=0.2, target=0.8)
-    assert cal["suggested_band"] == direct["suggested_band"]
+    direct = forecast.calibrate_tolerance(panel, band=0.2, target=0.8)
+    assert cal["coverage_tolerance"] == direct["coverage_tolerance"]
     assert res["models"]["pns"]["calibration"]["status"] == "estimated"
 
 
@@ -158,17 +158,17 @@ def _model_row(version, **metrics):
             "metrics": json.dumps(metrics), "note": "synthetic metrics for the gate test"}
 
 
-def _metrics(band, coverage=38.0, horizon8=8.0):
+def _metrics(band, coverage=38.0, horizon8=8.0, tol_key="coverage_tolerance"):
     return {"band": 0.2,
             "pooled": {"n": 100, "wape": 10.0, "bias": 1.0, "coverage": coverage},
             "horizon": {"8": {"n": 20, "wape": horizon8, "bias": 0.5}},
             "baselines": {"ma4": {"wape": 20.0}, "pns": {"wape": 25.0},
                           "ma4_horizon": {"8": {"n": 20, "wape": 9.0, "bias": 0.1}}},
-            "calibration": {"suggested_band": band, "target": 0.95, "status": "estimated", "n": 100},
-            "baseline_calibration": {"suggested_band": 0.55, "target": 0.95, "status": "estimated", "n": 100}}
+            "calibration": {tol_key: band, "target": 0.95, "status": "estimated", "n": 100},
+            "baseline_calibration": {tol_key: 0.55, "target": 0.95, "status": "estimated", "n": 100}}
 
 
-def test_gate_judges_coverage_at_the_calibrated_band_not_the_policy_band(tmp_path):
+def test_gate_judges_coverage_at_the_coverage_tolerance_not_the_policy_band(tmp_path):
     svc, _wb = _setup_service(tmp_path)
     rows = svc.store.read("model_versions")
     # coverage at the policy band (38 %) is below the old 50 % bar, but the band needed for 95 % is no
@@ -176,6 +176,8 @@ def test_gate_judges_coverage_at_the_calibrated_band_not_the_policy_band(tmp_pat
     rows.append(_model_row("M8", **_metrics(0.50)))
     # needs a wider band than MA4 -> the gate fails and publishing is refused
     rows.append(_model_row("M7", **_metrics(0.70)))
+    # metrics stored before the tolerance rename (key "suggested_band") are still judged
+    rows.append(_model_row("M4", **_metrics(0.50, tol_key="suggested_band")))
     # no calibration recorded -> cannot be judged -> fails (never passes by default)
     rows.append(_model_row("M6", **{"band": 0.2, "pooled": {"n": 100, "wape": 10.0, "bias": 1.0, "coverage": 90.0},
                                     "baselines": {"ma4": {"wape": 20.0}, "pns": {"wape": 25.0}}}))
@@ -187,6 +189,7 @@ def test_gate_judges_coverage_at_the_calibrated_band_not_the_policy_band(tmp_pat
     assert g8["coverage_ok"]["ok"] is True and "0.5" in g8["coverage_ok"]["detail"] and "0.55" in g8["coverage_ok"]["detail"]
     assert g8["horizon_wape_below_ma4"]["ok"] is True
     assert svc.model_gates("M8")["ok"] is True
+    assert svc.model_gates("M4")["ok"] is True
     assert svc.publish_model("M8", actor="t")["status"] == "active"
     svc.rollback_model("M1", actor="t")
 
@@ -211,7 +214,7 @@ def test_evaluate_model_stores_calibration_horizon_and_distribution(tmp_path):
     for key in ("calibration", "baseline_calibration", "horizon", "sku_distribution", "by_regime"):
         assert m.get(key), key
     assert m["calibration"]["target"] == 0.95
-    assert m["calibration"]["suggested_band"] == m["baseline_calibration"]["suggested_band"]
+    assert m["calibration"]["coverage_tolerance"] == m["baseline_calibration"]["coverage_tolerance"]
     assert set(m["horizon"]) == {"1", "4", "8", "12"}
     assert "pns_like_for_like" in m["baselines"]
     # an identical MA4 twin still cannot pass the accuracy gate

@@ -889,14 +889,14 @@ const TIPS = {
   "wape":"Weighted absolute percentage error: Σ|forecast − actual| ÷ Σ actual × 100%. Lower is better; 0% would be perfect. Dominated by high-volume SKUs.",
   "bias":"Σ(forecast − actual) ÷ Σ actual × 100%.\nPositive = forecast too high (over-forecast); negative = too low (under-forecast).",
   "mae":"Mean absolute error in units per SKU-week.",
-  "coverage":"Share of held-out weeks where actual sales were within ±b of the forecast (b = policy band). Descriptive only: the publish gate uses the calibrated band b*, because b is an ordering buffer, not an accuracy tolerance.",
+  "coverage":"Share of held-out weeks where actual sales were within ±b of the forecast (b = policy band, the ordering buffer). Descriptive only: the publish gate compares the coverage tolerance (the accuracy tolerance needed to reach the service target), never coverage at the policy band.",
   "horizon":"WAPE of forecast sums over non-overlapping H-week blocks per SKU. The planner orders the sum over the horizon (L+R+S weeks), so H=8 is the error that matches the order; weekly errors cancel over the horizon.",
   "sku_dist":"Per-SKU WAPE over the held-out rows: median and the share of SKUs at or below 20% / 30%. Pooled WAPE is dominated by large SKUs; this shows the typical SKU.",
   "like_for_like":"PnS scored only on the SKU-weeks MA4 can also forecast (same rows). The pooled PnS row includes rows MA4 cannot score (new SKUs with no 4-week history).",
   "fold":"A fold is one test window: the model only sees sales up to the 'train to' week T and is scored on the validation weeks after it.\nWith the default split: T = 26, 30, 34, 38, 42, 46, scored on T+1..T+4, so no future data leaks into a forecast.",
   "train_to":"Last week the model is allowed to see in this fold.",
   "val_weeks":"The held-out weeks the forecast is scored on.",
-  "calibration":"Calibrated band b*: the quantile of |actual ÷ forecast − 1| over the active model's walk-forward residuals at the service target (default 95%). It is the tolerance needed to cover that share of actuals — a target label, not a confidence interval, and not the policy band b (which sets the safety buffer). Needs the minimum number of samples.",
+  "calibration":"Coverage tolerance: the quantile of |actual ÷ forecast − 1| over the active model's walk-forward residuals at the service target (default 95%). It is the accuracy tolerance needed to cover that share of actuals — a target label, not a confidence interval, and not the policy band b (which sets the ordering buffer). Needs the minimum number of samples.",
   "split":"Walk-forward split. Folds start at the first decision week and step forward; each fold trains up to week T and is scored on the next 'validation weeks' weeks. The tail holdout scores weeks 51–52 as a separate fold.",
   "split_first":"Training end week T of the first fold.",
   "grouping":"SKU = top error contributors (largest absolute error first, up to 20). Brand / Week / Promotion-normal / Volume decile group the same held-out pairs.",
@@ -1878,8 +1878,8 @@ function renderEval(r){
   const c=r.calibration||{};
   const tgt = c.target!=null ? Number(c.target) : (r.policy&&r.policy.params?r.policy.params.service_target:0.95);
   $('eval-band').innerHTML = c.status==='estimated'
-    ? `Calibrated on the walk-forward residuals of <b>${esc(c.model||'ma4')}</b> (N=${c.n}): covering ${tgt} of actuals needs a tolerance band b* ≈ <b>${c.suggested_band}</b>; at the policy band b=${r.band} the actual coverage is ${c.coverage_at_current}%.<br><span class="muted">b* is an accuracy tolerance (coverage reporting and the model publish gate). It is not the policy band b, which is the ordering buffer that sets safety weeks — a wider b* is never a reason to change b.</span>`
-    : `Not enough samples (N=${c.n}): the band stays a planner setting; no calibration advice is given.`;
+    ? `Calibrated on the walk-forward residuals of <b>${esc(c.model||'ma4')}</b> (N=${c.n}): covering ${tgt} of actuals needs an accuracy tolerance of <b>${c.coverage_tolerance}</b> (the coverage tolerance); at the policy band b=${r.band} the actual coverage is ${c.coverage_at_current}%.<br><span class="muted">The coverage tolerance is an accuracy measure used for coverage reporting and the model publish gate. It is not the policy band b, which is the ordering buffer that sets safety weeks — a wider tolerance is never a reason to change b.</span>`
+    : `Not enough samples (N=${c.n}): no coverage tolerance is reported and the publish gate cannot judge the candidate.`;
   $('eval-band-save').innerHTML = '';
   // grouping
   $('grp-model').value = 'ma4';

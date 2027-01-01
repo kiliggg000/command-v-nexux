@@ -452,11 +452,12 @@ def _decile_metrics(rows: list, band: float) -> list[dict]:
 
 
 def _calibration_from_rows(rows: list, band: float, target: float = 0.95, min_samples: int = 30) -> dict:
-    """Suggested band b from the empirical quantile of |y/f - 1| over held-out rows.
+    """Coverage tolerance from the empirical quantile of |y/f - 1| over held-out rows.
 
-    ``rows`` = [(fold, sku, week, forecast, actual, kind)]. The band is an accuracy tolerance for the
-    service target; it is NOT the policy band (which sets the safety buffer). A calibration band is
-    only meaningful out of sample, which is why it is computed on walk-forward residuals.
+    ``rows`` = [(fold, sku, week, forecast, actual, kind)]. The returned ``coverage_tolerance`` is the
+    accuracy tolerance that would contain ``target`` of actuals; it is NOT the policy band ``band``
+    (which sets the ordering buffer). Only meaningful out of sample, so it is computed on
+    walk-forward residuals. ``coverage_at_current`` is the coverage actually achieved at the policy band.
     """
     ratios = []
     for row in rows:
@@ -465,11 +466,11 @@ def _calibration_from_rows(rows: list, band: float, target: float = 0.95, min_sa
             ratios.append(abs(y / f - 1.0))
     n = len(ratios)
     if n < min_samples:
-        return {"suggested_band": None, "n": n, "coverage_at_current": None, "status": "not_estimable",
+        return {"coverage_tolerance": None, "n": n, "coverage_at_current": None, "status": "not_estimable",
                 "target": target}
     ratios.sort()
     idx = min(n - 1, max(0, math.ceil(target * n) - 1))
-    return {"suggested_band": round(ratios[idx], 4), "n": n, "target": target,
+    return {"coverage_tolerance": round(ratios[idx], 4), "n": n, "target": target,
             "coverage_at_current": round(100.0 * sum(1 for r in ratios if r <= band) / n, 2),
             "status": "estimated"}
 
@@ -480,7 +481,7 @@ def walk_forward(panel: dict, band: float = 0.2, include_candidate: bool = True,
     """Evaluate MA4, PnS forecast and (when installed) LightGBM on identical held-out rows.
 
     Besides the pooled weekly metrics each model carries: horizon-aggregated WAPE (H = 1, 4, 8, 12),
-    the per-SKU WAPE distribution, promotion/normal and volume-decile cuts, and the calibrated band
+    the per-SKU WAPE distribution, promotion/normal and volume-decile cuts, and the coverage tolerance
     for the service ``target``. PnS also gets ``like_for_like`` (restricted to the rows MA4 can
     score) and ``exclusive`` (the rows only PnS has).
     """
@@ -542,13 +543,17 @@ def walk_forward(panel: dict, band: float = 0.2, include_candidate: bool = True,
     return result
 
 
-def calibrate_band(panel: dict, band: float = 0.2, target: float = 0.95, min_samples: int = 30,
-                   model: str = "ma4", folds=None, model_params: dict | None = None,
-                   brand_of: dict | None = None):
-    """Suggest b from the empirical quantile of |y/f - 1| over the active model's walk-forward residuals."""
+def calibrate_tolerance(panel: dict, band: float = 0.2, target: float = 0.95, min_samples: int = 30,
+                        model: str = "ma4", folds=None, model_params: dict | None = None,
+                        brand_of: dict | None = None):
+    """Coverage tolerance from the empirical quantile of |y/f - 1| over the model's walk-forward residuals.
+
+    ``band`` is the policy band b (ordering buffer) and is only used to report the coverage actually
+    achieved at it. The returned ``coverage_tolerance`` is an accuracy measure, not a policy setting.
+    """
     weeks = sorted({w for s in panel.values() for w in s})
     if not weeks:
-        return {"suggested_band": None, "n": 0, "coverage_at_current": None, "status": "not_estimable",
+        return {"coverage_tolerance": None, "n": 0, "coverage_at_current": None, "status": "not_estimable",
                 "model": model, "target": target}
     max_week = max(weeks)
     if isinstance(folds, list):

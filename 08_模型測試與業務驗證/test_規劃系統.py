@@ -253,7 +253,7 @@ def test_walk_forward_no_leakage_and_band_calibration():
     res2 = forecast.walk_forward(panel, band=0.2)
     for idx in (0, 1, 2):  # folds with train_end 26/30/34 validate weeks <= 38
         assert res2["models"]["ma4"]["folds"][idx]["metrics"] == res["models"]["ma4"]["folds"][idx]["metrics"]
-    cal = forecast.calibrate_band(panel, band=0.2)
+    cal = forecast.calibrate_tolerance(panel, band=0.2)
     assert cal["status"] in ("estimated", "not_estimable") and cal["n"] > 0
 
 

@@ -630,10 +630,10 @@ def test_f5_1_forecast_eval_split_grouping_top_errors_and_model_calibration(tmp_
     import 需求預測服務 as forecast
     panel = {"S": {w: {"kind": "Normal", "forecast": 100.0 if w % 2 else 200.0,
                        "sales": 100.0 if w % 2 else 200.0, "asp": 1.0, "pog": 1} for w in range(1, 53)}}
-    cal_ma4 = forecast.calibrate_band(panel, band=0.2, model="ma4", min_samples=10)
-    cal_pns = forecast.calibrate_band(panel, band=0.2, model="pns", min_samples=10)
-    assert cal_ma4["status"] == "estimated" and cal_ma4["suggested_band"] > 0.25
-    assert cal_pns["status"] == "estimated" and cal_pns["suggested_band"] == 0.0
+    cal_ma4 = forecast.calibrate_tolerance(panel, band=0.2, model="ma4", min_samples=10)
+    cal_pns = forecast.calibrate_tolerance(panel, band=0.2, model="pns", min_samples=10)
+    assert cal_ma4["status"] == "estimated" and cal_ma4["coverage_tolerance"] > 0.25
+    assert cal_pns["status"] == "estimated" and cal_pns["coverage_tolerance"] == 0.0
 
 
 # ---------------------------------------------------------------- F5.2
@@ -781,9 +781,9 @@ def test_f5_4_lightgbm_features_no_target_promo_and_model_lifecycle(tmp_path):
                                         "horizon": {"8": {"n": 20, "wape": 8.0, "bias": 0.5}},
                                         "baselines": {"ma4": {"wape": 20.0}, "pns": {"wape": 25.0},
                                                       "ma4_horizon": {"8": {"n": 20, "wape": 9.0, "bias": 0.1}}},
-                                        "calibration": {"suggested_band": 0.50, "target": 0.95,
+                                        "calibration": {"coverage_tolerance": 0.50, "target": 0.95,
                                                         "status": "estimated", "n": 100},
-                                        "baseline_calibration": {"suggested_band": 0.55, "target": 0.95,
+                                        "baseline_calibration": {"coverage_tolerance": 0.55, "target": 0.95,
                                                                  "status": "estimated", "n": 100}}),
                  "note": "synthetic metrics for the gate test"})
     svc.store.write("model_versions", rows)

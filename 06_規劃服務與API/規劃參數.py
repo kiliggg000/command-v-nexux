@@ -157,10 +157,10 @@ REGISTRY = [
     _p("model_gate_bias_tolerance_pct", G_ADV, "Model publish: bias tolerance", "%", "constant", 10.0,
        "A candidate model can be published only when |pooled bias| is within this many percent.",
        editable=False, source="constant"),
-    _p("model_gate_band_slack_pct", G_ADV, "Model publish: band slack vs MA4", "%", "constant", 5.0,
-       "A candidate can be published only when the band it needs to reach the service target is no wider "
-       "than MA4's calibrated band by more than this many percent. Coverage is judged against the "
-       "calibrated band, never against the policy band b (which sets the ordering buffer).",
+    _p("model_gate_tolerance_slack_pct", G_ADV, "Model publish: tolerance slack vs MA4", "%", "constant", 5.0,
+       "A candidate can be published only when the coverage tolerance it needs to reach the service target "
+       "is no wider than MA4's tolerance by more than this many percent. The coverage tolerance is an "
+       "accuracy measure; it is never the policy band b (which sets the ordering buffer).",
        editable=False, source="constant"),
     _p("max_body_mb", G_ADV, "HTTP request size limit", "MB", "constant", 64,
        "Flask MAX_CONTENT_LENGTH for the local API.", editable=False, source="constant", kind="int"),
