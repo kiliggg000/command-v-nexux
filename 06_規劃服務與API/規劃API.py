@@ -126,6 +126,10 @@ def create_app(data_dir: str, source_dirs: list[str] | None = None) -> Flask:
         return jsonify(svc.list_skus(request.args.get("q", ""), request.args.get("status", ""),
                                      request.args.get("run_id") or None))
 
+    @app.get("/api/review-cycles")
+    def api_review_cycles():
+        return jsonify(svc.review_cycles())
+
     @app.get("/api/skus/<sku>")
     def api_sku(sku):
         return jsonify(svc.sku_detail(sku, request.args.get("run_id") or None))

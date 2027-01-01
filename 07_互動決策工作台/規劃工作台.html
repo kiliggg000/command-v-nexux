@@ -170,6 +170,22 @@ details.legendbox dd{margin:0 0 4px 0}
     <div id="plan-main">
       <div class="tiles" id="plan-tiles"></div>
       <div class="banner info" id="ro-banner"></div>
+      <div class="card" id="review-cycle-card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Recommended supplier × COO review cycle <span class="q" data-tipkey="review_cycle"></span></h2>
+          <button class="btn ghost sm" onclick="loadReviewCycles()">Refresh</button>
+        </div>
+        <p class="muted small" style="margin:6px 0 0">Provisional AI advice from each supplier × COO group's weekly forecast level.
+          A planner-set <b>Review weeks</b> on a SKU always wins; otherwise the recommendation is applied to the SKU
+          (tagged <code>ai_recommended_provisional</code>) and can be overridden per SKU below.</p>
+        <div class="table-wrap short" style="margin-top:8px">
+          <table>
+            <thead><tr><th>Supplier</th><th>COO</th><th>SKUs</th><th>Group weekly units <span class="q" data-tipkey="review_cycle"></span></th>
+              <th>Recommended R <span class="q" data-tipkey="review_cycle"></span></th><th>Rule</th></tr></thead>
+            <tbody id="review-cycle-body"></tbody>
+          </table>
+        </div>
+      </div>
       <div class="card">
         <div class="row" style="justify-content:space-between">
           <div class="row">
@@ -341,6 +357,7 @@ details.legendbox dd{margin:0 0 4px 0}
               <label class="field"><span class="lbl">Change reason <span class="q" data-tipkey="s_reason"></span></span><input id="s-reason" placeholder="required"></label>
               <button class="btn secondary" id="btn-set-save" onclick="saveSettings()">Save settings</button>
             </div>
+            <p class="muted small" id="s-review-rec"></p>
             <p class="muted small" id="s-src"></p>
 
             <h3>Master override <span class="q" data-tipkey="master_override"></span></h3>
@@ -819,7 +836,9 @@ const TIPS = {
   "ov_value":"Demand (units) to use for that week instead of the AI forecast. 0 is allowed.",
   "ov_reason":"Why you override. Required; stored with the override.",
   "ov_clear":"Clearing an override requires a reason too. The override row stays in the audit trail marked inactive; the AI value applies again.",
-  "s_review":"R, review weeks: how often orders are reviewed. The order covers lead time + R weeks (plus safety). Default comes from the policy (2 weeks).\nBigger R = larger, less frequent orders; smaller R = smaller, more frequent orders.",
+  "s_review":"R, review weeks: how often orders are reviewed. The order covers lead time + R weeks (plus safety).\nWhen left blank the supplier × COO review-cycle recommendation is applied provisionally (see the note under the settings); if that is not estimable the policy default (2 weeks) is used.\nBigger R = larger, less frequent orders; smaller R = smaller, more frequent orders.",
+  "review_cycle":"Recommended review cycle per supplier × COO group, in whole weeks.\nThe group's weekly demand level is the sum over its SKUs of each SKU's mean AI forecast over weeks 1..52.\nHigh volume (≥ 2000 units/week by default) → 2 weeks; mid (≥ 500) → 3 weeks; low → 4 weeks. Thresholds and cycles are editable policy parameters (Demand & safety).\nThis is provisional AI advice: the applied value is saved per SKU and a planner-set Review weeks always wins.",
+  "review_source":"Where R came from:\nplanner = your Review weeks setting on this SKU\nai_recommended_provisional = supplier × COO review-cycle recommendation applied because no planner value is set\ndefault_provisional = policy default (review_weeks_default), used when the group has no estimable forecast.",
   "s_safety":"S_min, safety floor: the lowest number of safety weeks the OOS rule may recommend. 0 = no floor.\nHigher floor = more stock and more cases; lower = leaner but more stockout risk.",
   "s_dweek":"Decision week (1–52): the week the plan is evaluated at. Demand before it is ignored; all windows start here.",
   "s_stock":"On-hand stock at the decision week, in units. More stock = fewer cases ordered.",
@@ -1140,6 +1159,19 @@ async function loadSkus(){
         <td>${hard.map(a=>`<span class="pill alert" data-tip="${alertTip(a)}">${a}</span>`).join('')}${soft.map(a=>`<span class="pill warnp" data-tip="${alertTip(a)}">${a}</span>`).join('')}</td></tr>`;
     }).join('') || '<tr><td colspan="9" class="muted">No matching SKUs</td></tr>';
     $('sku-count').textContent = `Showing ${Math.min(items.length,500)} of ${items.length} matching SKUs (total ${data.total}); click a row to open it`;
+    loadReviewCycles();
+  }catch(e){showErr(e);}
+}
+
+async function loadReviewCycles(){
+  try{
+    const r = await api('/api/review-cycles');
+    const rows = r.recommendations||[];
+    $('review-cycle-body').innerHTML = rows.map(x=>`<tr>
+      <td>${esc(x.supplier)}</td><td>${esc(x.coo)}</td><td>${x.sku_count}</td>
+      <td>${x.group_weekly_units==null?'—':num(x.group_weekly_units,1)}</td>
+      <td><b>${x.review_weeks==null?'— (policy default)':x.review_weeks}</b></td>
+      <td class="muted small">${esc(x.rule)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No supplier × COO groups</td></tr>';
   }catch(e){showErr(e);}
 }
 
@@ -1194,6 +1226,7 @@ function renderDetail(d){
     ['AI suggested cases','ai_cases', num(l.cases)], ['Raw units before rounding','raw_units', num(l.raw_indent)],
     ['Window demand D(H)','d_h', num(l.forecast_total)], ['Upper band D⁺(L+R)','band_high', num(l.band_high_total)],
     ['L / R / S / H','l_r_s_h', `${l.lead_weeks} / ${l.review_weeks} / ${l.safety_weeks} / ${l.horizon_weeks}`],
+    ['Review weeks source','review_source', l.review_source||'—'],
     ['Safety weeks source','safety_source', l.safety_source], ['Suggested order week','order_week', l.order_week],
     ['First empty week','first_empty', l.first_empty_week==null?'—':l.first_empty_week],
     ['First upper-band shortage week','first_band_shortage', l.band_first_shortage_week==null?'—':l.band_first_shortage_week],
@@ -1212,6 +1245,10 @@ function renderDetail(d){
   $('s-source').value = s.stock_source || 'simulated';
   $('s-confirmed').checked = !!s.stock_confirmed;
   $('s-reason').value=''; $('s-src').textContent = `Stock source: ${s.stock_source}${s.stock_confirmed?' (confirmed)':' (UNCONFIRMED → DATA_INVALID)'} · last update: ${s.updated_by||'—'} ${s.updated_at||''}${s.reason?' · '+s.reason:''}`;
+  const rc = d.review_cycle;
+  $('s-review-rec').innerHTML = rc ? `AI review-cycle recommendation for ${esc(rc.supplier)} × ${esc(rc.coo)}: <b>${rc.review_weeks==null?'not estimable (policy default used)':rc.review_weeks+' weeks'}</b>`+
+    (rc.group_weekly_units==null?'':` — group demand ${num(rc.group_weekly_units,1)} units/week over ${rc.sku_count} SKU(s); ${esc(rc.rule)}`)+
+    `. ${s.review_weeks==null?'Applied provisionally because no planner value is set.':'Overridden by the planner-set value above.'}` : '';
   // approval
   const ap = d.approval;
   $('a-cases').value = ap && ap.approved_cases!=null ? ap.approved_cases : l.cases;

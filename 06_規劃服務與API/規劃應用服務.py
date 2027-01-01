@@ -770,6 +770,21 @@ class PlanningService:
                     continue
         return out
 
+    def _review_recs(self, master=None) -> dict:
+        """Recommended review cycle per supplier x COO group, from the same forecast a plan would use."""
+        master = master if master is not None else self._effective_master()
+        model = self.active_model()
+        pol = self.active_policy()
+        forecasts = forecast_mod.planning_forecast(self._panel(), model["kind"], model.get("params") or {})
+        return replenish.recommend_review_cycles(master, forecasts, pol["params"])
+
+    def review_cycles(self) -> dict:
+        self._require_data()
+        pol = self.active_policy()
+        return {"recommendations": list(self._review_recs().values()), "policy_version": pol["version"],
+                "basis": "supplier x COO group weekly demand level: sum over the group's SKUs of the mean "
+                         "AI forecast over weeks 1..52; thresholds and cycles are policy parameters"}
+
     def create_plan(self, actor: str = "") -> dict:
         self._require_data()
         master = self._effective_master()
@@ -991,6 +1006,7 @@ class PlanningService:
                 "run_id": run_id, "rules": applicable, "events": self.sku_state.list_events(sku),
                 "history": {str(w): rec for w, rec in (self._panel().get(sku) or {}).items()},
                 "model": model, "policy": pol,
+                "review_cycle": self._review_recs().get(f"{effective.get('supplier', '')}|{effective.get('coo', '')}"),
                 "overrides": [r for r in self.store.read("overrides") if r.get("sku") == sku]}
 
     # ------------------------------------------------------------ settings

@@ -109,6 +109,23 @@ def validate_policy_params(params: dict) -> dict:
         if not isinstance(v, int) or isinstance(v, bool) or v < lo or v > 52:
             raise ContractError("POLICY_INVALID",
                                 f"{key} must be an integer in {lo}..52 (review weeks 0 breaks the ledger)", key)
+    for key in ("review_cycle_high_units", "review_cycle_mid_units"):
+        v = merged.get(key)
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+            raise ContractError("POLICY_INVALID", f"{key} must be a non-negative number", key)
+    if merged["review_cycle_mid_units"] > merged["review_cycle_high_units"]:
+        raise ContractError("POLICY_INVALID",
+                            "review_cycle_mid_units must not exceed review_cycle_high_units",
+                            "review_cycle_mid_units")
+    for key in ("review_cycle_high_weeks", "review_cycle_mid_weeks", "review_cycle_low_weeks"):
+        v = merged.get(key)
+        if not isinstance(v, int) or isinstance(v, bool) or not (1 <= v <= 52):
+            raise ContractError("POLICY_INVALID", f"{key} must be an integer in 1..52", key)
+    if not (merged["review_cycle_high_weeks"] <= merged["review_cycle_mid_weeks"]
+            <= merged["review_cycle_low_weeks"]):
+        raise ContractError("POLICY_INVALID",
+                            "recommended review weeks must not shorten as volume falls "
+                            "(high <= mid <= low)", "review_cycle_high_weeks")
     st = merged.get("service_target")
     if not isinstance(st, (int, float)) or isinstance(st, bool) or not (0 < st < 1):
         raise ContractError("POLICY_INVALID", "service_target must be in (0, 1)", "service_target")

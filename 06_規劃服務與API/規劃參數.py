@@ -27,7 +27,22 @@ REGISTRY = [
        "Upper band edge = forecast x (1 + b). Higher b is more conservative: more safety weeks, "
        "more cases, fewer stockouts, and a stricter OOS_RISK check.", min=0.0, max=0.99),
     _p("review_weeks_default", G_DEMAND, "Default review weeks R", "weeks", "policy", 2,
-       "Review cycle used when a SKU has no planner-set value. Bigger R = larger, less frequent orders.",
+       "Review cycle used when a SKU has no planner-set value and its supplier x COO group has no "
+       "estimable forecast.", min=1, max=52, kind="int"),
+    _p("review_cycle_high_units", G_DEMAND, "Review cycle: high-volume threshold", "units / week", "policy", 2000,
+       "Supplier x COO groups whose combined weekly forecast (sum of each SKU's mean AI forecast over "
+       "weeks 1..52) is at or above this level get the high-volume review cycle.", min=0.0),
+    _p("review_cycle_mid_units", G_DEMAND, "Review cycle: mid-volume threshold", "units / week", "policy", 500,
+       "Groups at or above this level but below the high-volume threshold get the mid-volume review cycle.",
+       min=0.0),
+    _p("review_cycle_high_weeks", G_DEMAND, "Review cycle: high-volume weeks", "weeks", "policy", 2,
+       "Recommended review weeks for high-volume supplier x COO groups (provisional AI advice; a planner-set "
+       "Review weeks on the SKU always wins).", min=1, max=52, kind="int"),
+    _p("review_cycle_mid_weeks", G_DEMAND, "Review cycle: mid-volume weeks", "weeks", "policy", 3,
+       "Recommended review weeks for mid-volume supplier x COO groups (provisional AI advice).",
+       min=1, max=52, kind="int"),
+    _p("review_cycle_low_weeks", G_DEMAND, "Review cycle: low-volume weeks", "weeks", "policy", 4,
+       "Recommended review weeks for low-volume supplier x COO groups (provisional AI advice).",
        min=1, max=52, kind="int"),
     _p("safety_min_weeks_default", G_DEMAND, "Default safety floor S_min", "weeks", "policy", 1,
        "Lowest safety weeks the AI recommendation may return when a SKU has no planner-set floor.",

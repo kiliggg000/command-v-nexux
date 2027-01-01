@@ -380,11 +380,73 @@ def _base_line(sku, supplier, coo, brand, decision_week, now):
     }
 
 
+REVIEW_CYCLE_BASIS = "group_weekly_units"
+
+
+def recommend_review_cycles(master, forecasts, policy) -> dict:
+    """Recommended review cycle per supplier x COO group (whole weeks), with its evidence.
+
+    A supplier ships the SKUs of one COO on a single cycle, so the recommendation is made per
+    supplier x COO group from the group's weekly demand level: the sum over the group's SKUs of the
+    mean AI forecast over weeks 1..52. High-volume groups are recommended a shorter cycle, low-volume
+    groups a longer one. Thresholds and cycle lengths are policy parameters (registry). The result is
+    advice only: the value applied to a SKU is stored in sku_settings and a planner-set value wins.
+    """
+    high_units = float(policy.get("review_cycle_high_units", 2000))
+    mid_units = float(policy.get("review_cycle_mid_units", 500))
+    high_weeks = int(policy.get("review_cycle_high_weeks", 2))
+    mid_weeks = int(policy.get("review_cycle_mid_weeks", 3))
+    low_weeks = int(policy.get("review_cycle_low_weeks", 4))
+    rule = (f">= {high_units:g} units/week -> {high_weeks} weeks; "
+            f">= {mid_units:g} -> {mid_weeks} weeks; else {low_weeks} weeks")
+    groups = {}
+    for m in master:
+        groups.setdefault(f"{m.get('supplier', '')}|{m.get('coo', '')}", []).append(m)
+    out = {}
+    for key in sorted(groups):
+        members = groups[key]
+        supplier, coo = key.split("|", 1)
+        level, observed = 0.0, 0
+        for m in members:
+            vec = forecasts.get(m["sku"], {}) or {}
+            vals = []
+            for w in range(1, 53):
+                rec = vec.get(w) if isinstance(vec.get(w), dict) else None
+                v = rec.get("ai") if isinstance(rec, dict) else None
+                if v is not None:
+                    try:
+                        vals.append(float(v))
+                    except (TypeError, ValueError):
+                        pass
+            if vals:
+                level += sum(vals) / len(vals)
+                observed += 1
+        if observed == 0:
+            out[key] = {"group": key, "supplier": supplier, "coo": coo, "review_weeks": None,
+                        "basis": "no_forecast", "group_weekly_units": None, "sku_count": len(members),
+                        "skus_with_forecast": 0, "source": "not_estimable",
+                        "rule": "no estimable forecast in the group; the policy default is used"}
+            continue
+        level = round(level, 1)
+        if level >= high_units:
+            weeks, band = high_weeks, "high"
+        elif level >= mid_units:
+            weeks, band = mid_weeks, "mid"
+        else:
+            weeks, band = low_weeks, "low"
+        out[key] = {"group": key, "supplier": supplier, "coo": coo, "review_weeks": weeks,
+                    "basis": REVIEW_CYCLE_BASIS, "group_weekly_units": level, "sku_count": len(members),
+                    "skus_with_forecast": observed, "source": "ai_recommended_provisional",
+                    "volume_band": band, "rule": rule}
+    return out
+
+
 def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy, events, now=None,
                  specs=None):
     now = now or now_iso()
     band = float(policy.get("band", 0.20))
     review_default = int(policy.get("review_weeks_default", 2))
+    review_recs = recommend_review_cycles(master, forecasts, policy)
     safety_default = int(policy.get("safety_min_weeks_default", 1))
     container_type = policy.get("container_type", "20ft") or "20ft"
     rates = policy.get("rates", {}) or {}
@@ -423,8 +485,19 @@ def compute_plan(master, settings, forecasts, overrides, rules: RuleBook, policy
             case_pack_source = "fallback"
 
         review_weeks = st.get("review_weeks")
-        review_source = "planner" if review_weeks not in (None, "") else "default_provisional"
-        review_weeks = int(review_weeks) if review_weeks not in (None, "") else review_default
+        if review_weeks not in (None, ""):
+            review_source = "planner"
+            review_weeks = int(review_weeks)
+        else:
+            rec = review_recs.get(f"{supplier}|{coo}")
+            if rec and rec["review_weeks"] is not None:
+                review_weeks, review_source = int(rec["review_weeks"]), "ai_recommended_provisional"
+                alert("PROVISIONAL_ESTIMATE",
+                      f"Review weeks {review_weeks} is a provisional AI recommendation for {supplier}|{coo} "
+                      f"(group demand {rec['group_weekly_units']:g} units/week over {rec['sku_count']} SKU(s)); "
+                      "set Review weeks on the SKU to override", False)
+            else:
+                review_weeks, review_source = review_default, "default_provisional"
         safety_min = st.get("safety_min_weeks")
         safety_source_min = "planner" if safety_min not in (None, "") else "default_provisional"
         safety_min = int(safety_min) if safety_min not in (None, "") else safety_default
